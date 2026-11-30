@@ -147,7 +147,7 @@ NEON_W = int(0.72 * E.W)
 NEON = [
     [(0.22, 1), (0.27, 0), (0.40, 1), (0.43, 0), (0.47, 1)],                       # S
     [(0.00, 1), (0.05, 0), (0.12, 1), (0.15, 0), (0.30, 1)],                       # O
-    [(0.55, 1), (0.60, 0), (0.66, 1), (0.70, 0.45), (0.74, 1)],                    # M
+    [(0.55, 1), (0.60, 0), (0.66, 1), (0.70, 0), (0.74, 1)],                    # M
     [(0.80, 1), (0.86, 0), (1.00, 1)],                                             # O
     [(0.92, 1), (0.95, 0), (1.05, 1), (1.10, 0), (1.28, 1)],                       # S
 ]
@@ -201,8 +201,7 @@ def outro(t, f):
     # 2) letrero de neón: el logotipo oficial se enciende letra por letra
     if t >= NEON0:
         lv = neon_levels(t)
-        lit = sum(lv) / 5
-        G.draw_letters(f, E.W / 2, E.H * 0.50, NEON_W, lv, glow=0.55 * lit)
+        G.draw_letters(f, E.W / 2, E.H * 0.50, NEON_W, lv)
     return f
 
 
