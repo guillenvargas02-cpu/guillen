@@ -245,3 +245,122 @@ def smoke_layer(t, seed=0, speed=0.05):
     win = tex[sh - off:2 * sh - off] if off > 0 else tex[sh:2 * sh]
     m = np.clip((win - 0.2) / 1.6, 0, 1) ** 1.5
     return cv2.resize(m, (W, H), interpolation=cv2.INTER_CUBIC)
+
+
+# ----------------------------------------------------------------------------- letras del logotipo
+# El logotipo oficial se separa en sus cinco letras (S O M O S) solo para animar cuándo aparece
+# cada una; la forma y el color de las letras no cambian.
+
+def _letter_labels():
+    if "labels" not in _cache:
+        from PIL import Image
+        from engine import BRAND
+        a = np.asarray(Image.open(BRAND / "somos-logo.png"))[..., 3]
+        n, lab, st, cen = cv2.connectedComponentsWithStats((a > 80).astype(np.uint8), 8)
+        order = np.argsort(cen[1:, 0]) + 1  # de izquierda a derecha
+        idx = np.zeros_like(lab, np.uint8)
+        for k, comp in enumerate(order):
+            m = cv2.dilate((lab == comp).astype(np.uint8), np.ones((25, 25), np.uint8))
+            idx[(m > 0) & (idx == 0)] = k + 1
+        # contraforma (hueco) de cada O, a partir de la letra rellenada
+        holes = np.zeros(a.shape, np.float32)
+        for k in (2, 4):
+            letter = (idx == k) & (a > 127)
+            ys, xs = np.where(letter)
+            y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+            sub = (~letter[y0:y1, x0:x1]).astype(np.uint8)
+            ff = np.pad(sub, 1, constant_values=1).copy()
+            mask = np.zeros((ff.shape[0] + 2, ff.shape[1] + 2), np.uint8)
+            cv2.floodFill(ff, mask, (0, 0), 2)
+            hole = (ff[1:-1, 1:-1] == 1)
+            hz = np.zeros(a.shape, bool)
+            hz[y0:y1, x0:x1] = hole
+            hz = cv2.dilate(hz.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+            holes[hz & (idx != 0)] = k
+            holes[hz] = np.where(holes[hz] == 0, k, holes[hz])
+        _cache["labels"] = (idx, holes, a.shape)
+    return _cache["labels"]
+
+
+def letter_alphas(width):
+    """Lista de 5 alfas (una por letra) al ancho pedido, mismas dimensiones que el logotipo."""
+    key = ("letters", int(width))
+    if key not in _cache:
+        idx, holes, shp = _letter_labels()
+        a = brand_alpha("somos-logo", int(width))
+        h, w = a.shape
+        small = cv2.resize(idx, (w, h), interpolation=cv2.INTER_NEAREST)
+        _cache[key] = [a * (small == k + 1) for k in range(5)]
+    return _cache[key]
+
+
+def counter_alpha(width, which=2):
+    """Alfa del hueco interior de la O (which=2 primera O, 4 segunda) al ancho pedido."""
+    key = ("counter", int(width), which)
+    if key not in _cache:
+        idx, holes, shp = _letter_labels()
+        a = brand_alpha("somos-logo", int(width))
+        h, w = a.shape
+        hm = cv2.resize((holes == which).astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
+        _cache[key] = np.clip(hm * (1 - a) * 1.0, 0, 1) * (hm > 0.01)
+    return _cache[key]
+
+
+def draw_letters(img_f, cx, cy, width, levels, scale=1.0, glow=0.0):
+    """Dibuja el logotipo letra por letra con opacidad levels[i] (0..1).
+    glow: halo rosa muy suave detrás de las letras encendidas (efecto neón)."""
+    L = letter_alphas(int(width * scale))
+    h, w = L[0].shape
+    x, y = cx - w / 2, cy - h / 2
+    if glow > 0:
+        acc = None
+        for a, lv in zip(L, levels):
+            if lv > 0.01:
+                acc = a * lv if acc is None else acc + a * lv
+        if acc is not None:
+            pad = int(h * 0.9)
+            big = np.zeros((h + 2 * pad, w + 2 * pad), np.float32)
+            big[pad:pad + h, pad:pad + w] = acc
+            sm = cv2.resize(big, (big.shape[1] // 4, big.shape[0] // 4), interpolation=cv2.INTER_AREA)
+            g1 = cv2.GaussianBlur(sm, (0, 0), h / 4 * 0.10)
+            g2 = cv2.GaussianBlur(sm, (0, 0), h / 4 * 0.38)
+            g = cv2.resize(g1 * 0.55 + g2 * 0.45, (big.shape[1], big.shape[0]), interpolation=cv2.INTER_LINEAR)
+            paste_color(img_f, np.clip(g * glow, 0, 1), PINK_T, x - pad, y - pad)
+    for a, lv in zip(L, levels):
+        if lv > 0.01:
+            paste_color(img_f, a, PINK_T, x, y, lv)
+
+
+# ----------------------------------------------------------------------------- diafragma de lente
+
+def iris(openness, rot, cx=None, cy=None, n=7, curl=0.55, scale=2):
+    """Diafragma de cámara: devuelve (abertura 0..1, sombreado de láminas 0..1) a resolución W,H.
+    openness: radio de la abertura como fracción de la media diagonal (1 = abierto, 0 = cerrado).
+    rot: giro de las láminas en radianes."""
+    cx = W / 2 if cx is None else cx
+    cy = H / 2 if cy is None else cy
+    sw, sh = W // scale, H // scale
+    key = ("irisgrid", sw, sh, int(cx), int(cy))
+    if key not in _cache:
+        y, x = np.mgrid[0:sh, 0:sw].astype(np.float32)
+        px, py = x * scale + scale / 2 - cx, y * scale + scale / 2 - cy
+        _cache[key] = (px, py, np.sqrt(px * px + py * py), np.arctan2(py, px))
+    px, py, rr, ang = _cache[key]
+    R = max(openness, 0.0) * math.hypot(W, H) / 2 * 1.02
+    apo = R * math.cos(math.pi / n)
+    d = np.full(px.shape, -1e9, np.float32)
+    for k in range(n):
+        a = rot + 2 * math.pi * k / n
+        d = np.maximum(d, px * math.cos(a) + py * math.sin(a) - apo)
+    soft = 1.4 * scale
+    hole = np.clip(0.5 - d / soft, 0, 1)
+    # láminas: sectores en espiral alrededor de la abertura
+    sp = (ang - rot + curl * np.log(np.maximum(rr, 1) / max(R, 1.0))) * n / (2 * math.pi)
+    fr = sp - np.floor(sp)
+    blade = 0.5 + 0.5 * np.cos(2 * math.pi * fr)           # degradado dentro de cada lámina
+    edge = np.clip(1 - np.minimum(fr, 1 - fr) * n * 18, 0, 1)  # línea fina entre láminas
+    shadow = np.exp(-np.maximum(d, 0) / (40 * K + 1))       # sombra junto al borde de la abertura
+    shade = np.clip(blade * 0.55 + edge * 0.9 + shadow * 0.6, 0, 1.6) * (1 - hole)
+    hole = cv2.resize(hole, (W, H), interpolation=cv2.INTER_LINEAR)
+    shade = cv2.resize(shade, (W, H), interpolation=cv2.INTER_LINEAR)
+    return hole, shade

@@ -60,7 +60,7 @@ SHOTS = [
     Shot("S121931", 1.85, G4[11] - G4[10], z0=1.04, z1=1.12, cx=(0.50, 0.42), tin="whip_l"),
     Shot("S113104", 0.70, G4[12] - G4[11], z0=1.05, z1=1.30, cx=(0.58, 0.40), tin="cut"),
     # --- segunda caída: cortes de 2 tiempos
-    Shot("S115657", 2.40, HALF[1] - HALF[0], z0=1.06, z1=1.00, cx=(0.50, 0.55), tin="zoom+flash+shake"),
+    Shot("S115657", 2.40, HALF[1] - HALF[0], z0=1.06, z1=1.00, cx=(0.50, 0.55), tin="zoom+flash"),
     Shot("S121914", 5.90, HALF[2] - HALF[1], z0=1.12, z1=1.06, cx=(0.45, 0.62), tin="whip_r"),
     Shot("S120232", 6.30, HALF[3] - HALF[2], z0=1.10, z1=1.04, cx=(0.45, 0.58), tin="glitch"),
     Shot("S113425", 4.20, HALF[4] - HALF[3], z0=1.04, z1=1.10, cx=(0.40, 0.60), tin="whip_l"),
@@ -85,21 +85,7 @@ CAPTIONS = [
 ]
 
 LEAKS = [(BODY, 0), (G4[4], 1), (G4[8], 2), (HALF[0], 3)]
-EMBERS = G.Embers(n=85, seed=4, color=(255, 236, 225), rise=(0.04, 0.12), size=(7, 22), area=(0.05, 0.95, 0.45, 1.1))
-INTRO_EMBERS = G.Embers(n=40, seed=9, color=(255, 190, 120), rise=(0.06, 0.16), size=(4, 11), area=(0.2, 0.8, 0.5, 1.0))
 
-
-def pulse(t):
-    """Golpe de zoom en cada tiempo de la segunda caída."""
-    if HALF[0] <= t < OUTRO:
-        k = (t - HALF[0]) / BEAT
-        ph = k - math.floor(k)
-        return 0.022 * math.exp(-ph * 6)
-    if BODY <= t < G4[8]:
-        k = (t - BODY) / (2 * BEAT)
-        ph = k - math.floor(k)
-        return 0.008 * math.exp(-ph * 6)
-    return 0.0
 
 
 def pre(t, frame):
@@ -122,9 +108,6 @@ def vig(t):
 
 
 def overlay(t, f, frame):
-    # --- brasas cálidas en el sahumador (primeros segundos)
-    if t < 2.2:
-        INTRO_EMBERS.draw(f, t, opacity=0.85 * (1 - E.clamp01((t - 1.6) / 0.6)))
     # --- tarjeta del logotipo
     if LOGO_IN <= t < BODY + 0.45:
         if t < BODY:
@@ -157,36 +140,69 @@ def overlay(t, f, frame):
 
 
 PINK = tuple(float(c) for c in E.PINK)
+NEON0 = OUTRO + 2 * BEAT + 0.10   # 33.30: el blanco ya cubre todo; empiezan los chispazos
+NEON_W = int(0.72 * E.W)
+
+# Encendido de neón antiguo, letra por letra (S O M O S): (t relativo a NEON0, nivel)
+NEON = [
+    [(0.22, 1), (0.27, 0), (0.40, 1), (0.43, 0), (0.47, 1)],                       # S
+    [(0.00, 1), (0.05, 0), (0.12, 1), (0.15, 0), (0.30, 1)],                       # O
+    [(0.55, 1), (0.60, 0), (0.66, 1), (0.70, 0.45), (0.74, 1)],                    # M
+    [(0.80, 1), (0.86, 0), (1.00, 1)],                                             # O
+    [(0.92, 1), (0.95, 0), (1.05, 1), (1.10, 0), (1.28, 1)],                       # S
+]
+BLACKOUT = (1.52, 1.62)   # todo el letrero parpadea una vez y queda encendido
+LATE = (2, 2.02, 2.08)    # la M titubea una última vez
+NEON_FULL = NEON0 + BLACKOUT[1]
+NEON_END = NEON0 + LATE[2]
+
+
+def neon_levels(t):
+    u = t - NEON0
+    lv = []
+    for seq in NEON:
+        v = 0.0
+        for tt, l in seq:
+            if u >= tt:
+                v = l
+        lv.append(float(v))
+    if BLACKOUT[0] <= u < BLACKOUT[1]:
+        lv = [0.0] * 5
+    if LATE[1] <= u < LATE[2]:
+        lv[LATE[0]] = 0.0
+    return lv
+
+
+def neon_events():
+    """Instantes en que alguna letra pasa de apagada a encendida (para los chispazos)."""
+    ev, prev = [], [0.0] * 5
+    for i in range(int((NEON_END + 0.2 - NEON0) * 300)):
+        t = NEON0 + i / 300
+        cur = neon_levels(t)
+        if any(c > 0.5 and p <= 0.5 for c, p in zip(cur, prev)):
+            ev.append(t)
+        prev = cur
+    return ev
 
 
 def outro(t, f):
     u = t - OUTRO
-    # 1) barras rosas diagonales barren la foto (medio compás) → pantalla rosa
+    # 1) barras blancas diagonales barren la foto grupal (dos tiempos) → blanco
     p = E.clamp01(u / (2 * BEAT))
     if p < 1:
         m = G.slant_bars_mask(p, n=3, angle=0.42)[..., None]
-        f[:] = f * (1 - m) + np.array(PINK, np.float32) * m
+        f[:] = f * (1 - m) + 255.0 * m
     else:
-        f[:] = np.array(PINK, np.float32)
-    # luz que cruza el rosa
-    if u > 1.5:
-        q = E.clamp01((u - 1.5) / 1.3)
-        if q < 1:
-            band = G.light_sweep(E.ease_io(q), width=0.20, strength=0.22)[..., None]
-            f[:] = 255 - (255 - f) * (1 - band)
-    # brasas de copal (claras) que suben
-    if u > 0.6:
-        EMBERS.draw(f, t, opacity=0.85 * E.clamp01((u - 0.6) / 0.6))
-    # 2) pleca + logotipo
-    t_pl = 2 * BEAT  # en el tiempo fuerte
-    if u >= t_pl - 0.02:
-        v = u - t_pl
-        sc = E.back_out(E.clamp01(v / 0.40), 2.2) * (1 + 0.025 * E.ease_out(v / 3.0))
-        sc = max(sc, 0.02)
-        logo_w = int(0.64 * E.W)
-        cy = E.H * 0.50
-        G.draw_pleca(f, E.W / 2, cy, logo_w, scale=sc,
-                     logo_wipe=E.ease_out((v - 0.12) / 0.38, 3), logo_opacity=1.0 if v > 0.12 else 0.0)
+        f[:] = 255.0
+    # el humo del copal, muy tenue, como en la entrada
+    if u > 0.3:
+        sm = G.smoke_layer(t, seed=5, speed=0.05)[..., None]
+        f[:] = f - sm * 0.13 * E.clamp01((u - 0.3) / 0.6) * np.array((40.0, 48.0, 55.0), np.float32)
+    # 2) letrero de neón: el logotipo oficial se enciende letra por letra
+    if t >= NEON0:
+        lv = neon_levels(t)
+        lit = sum(lv) / 5
+        G.draw_letters(f, E.W / 2, E.H * 0.50, NEON_W, lv, glow=0.55 * lit)
     return f
 
 
@@ -208,19 +224,17 @@ SFX_EVENTS = [
     ("swell", LOGO_IN, -6, "end"),
     ("impact", LOGO_IN, -3),
     ("boom", LOGO_IN, -6),
-    ("shimmer", LOGO_IN + 0.03, -13),
     ("whoosh_up", BODY, -7, "peak"),
     ("impact", BODY, -7),
     ("riser", HALF[0], -12, "end"),
     ("impact", HALF[0], -8),
     ("whoosh_long", OUTRO + 0.25, -7, "peak"),
-    ("swell", PLECA_HIT, -7, "end"),
-    ("impact", PLECA_HIT, -1),
-    ("boom", PLECA_HIT, -3),
-    ("shimmer", PLECA_HIT + 0.05, -9),
-    ("crackle", PLECA_HIT + 0.1, -17),
-    ("swish", PLECA_HIT + 0.45, -12),
+    ("impact", PLECA_HIT, -3),
+    ("boom", PLECA_HIT, -6),
+    ("thunk", NEON_FULL, -4),
+    ("boom", NEON_FULL, -10),
 ]
+SFX_EVENTS += [("zap", te, -9) for te in neon_events()]
 for s in SHOTS[3:]:
     for k in s.tin.split("+"):
         if k.startswith("whip"):
@@ -230,4 +244,16 @@ for s in SHOTS[3:]:
         elif k == "glitch":
             SFX_EVENTS.append(("glitch", s.start - 0.03, -12))
 for c in CAPTIONS:
-    SFX_EVENTS.append(("swish", c.t0, -15))
+    SFX_EVENTS.append(("whoosh_soft", c.t0, -17))
+
+
+def extra_audio(N, sr):
+    """Zumbido de neón que sigue a las letras encendidas."""
+    import audio as A
+    level = np.zeros(N, np.float32)
+    step = sr // 300
+    for i in range(0, N, step):
+        t = i / sr
+        if t >= NEON0:
+            level[i:i + step] = sum(neon_levels(t)) / 5
+    return A.neon_hum(level, sr) * A.db(-21)

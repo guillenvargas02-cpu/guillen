@@ -204,6 +204,77 @@ def reverb_ir(dur=2.8, decay=2.2, seed=1):
     return ir.astype(np.float32)
 
 
+def neon_zap(dur=0.075, seed=0):
+    """Chispazo eléctrico de un tubo de neón al encender (zumbido de 120 Hz con armónicos)."""
+    r = np.random.default_rng(seed)
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f0 = 120 * r.uniform(0.98, 1.02)
+    buzz = np.sign(np.sin(2 * np.pi * f0 * t)) * 0.5 + np.sin(2 * np.pi * f0 * 3 * t) * 0.3
+    nz = r.normal(0, 1, n) * 0.6
+    b, a = signal.butter(2, [1500, 7000], btype="band", fs=SR)
+    nz = signal.lfilter(b, a, nz)
+    x = (buzz + nz) * env_ar(n, 0.002 * SR, 0.03 * SR, 2.0)
+    b2, a2 = signal.butter(2, 6000, btype="low", fs=SR)
+    x = signal.lfilter(b2, a2, x)
+    return stereo((x / (np.abs(x).max() + 1e-9)).astype(np.float32), r.uniform(-0.3, 0.3))
+
+
+def neon_hum(level, sr=SR):
+    """Zumbido continuo de neón; level = envolvente (N,) 0..1."""
+    n = len(level)
+    t = np.arange(n) / sr
+    x = (np.sin(2 * np.pi * 120 * t) * 0.6 + np.sin(2 * np.pi * 240 * t) * 0.25
+         + np.sin(2 * np.pi * 360 * t) * 0.12 + np.sign(np.sin(2 * np.pi * 120 * t)) * 0.08)
+    hiss = noise(n)
+    b, a = signal.butter(2, [2000, 8000], btype="band", fs=sr)
+    x = x + signal.lfilter(b, a, hiss) * 0.05
+    sm = signal.lfilter([0.002], [1, -0.998], level)  # suavizado
+    return stereo((x * sm).astype(np.float32))
+
+
+def thunk(dur=0.6):
+    """Golpe de relevador / interruptor grande."""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    clk = noise(n) * np.exp(-t * 400)
+    b, a = signal.butter(2, [800, 5000], btype="band", fs=SR)
+    clk = signal.lfilter(b, a, clk)
+    low = np.sin(2 * np.pi * (55 + 60 * np.exp(-t * 25)) * t) * np.exp(-t * 7)
+    x = clk * 0.8 + low
+    return stereo((x / np.abs(x).max()).astype(np.float32))
+
+
+def shutter(dur=0.35):
+    """Diafragma/obturador mecánico: dos chasquidos metálicos y un roce corto."""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n, np.float32)
+    for t0, g, fc in ((0.0, 1.0, 3800), (0.055, 0.7, 2600)):
+        i = int(t0 * SR)
+        m = n - i
+        tt = np.arange(m) / SR
+        c = noise(m) * np.exp(-tt * 260)
+        b, a = signal.butter(2, [fc * 0.6, min(fc * 1.8, 20000)], btype="band", fs=SR)
+        c = signal.lfilter(b, a, c) + np.sin(2 * np.pi * fc * 1.3 * tt) * np.exp(-tt * 120) * 0.4
+        out[i:] += c * g
+    out += np.sin(2 * np.pi * 95 * t) * np.exp(-t * 30) * 0.5
+    return stereo(out / (np.abs(out).max() + 1e-9))
+
+
+def aperture(dur=0.5):
+    """Roce de láminas del diafragma (ruido filtrado que barre, sin brillo)."""
+    n = int(dur * SR)
+    x = sweep_bandpass(noise(n), 600, 2200, q=2.5)
+    rat = (np.sin(2 * np.pi * 38 * np.arange(n) / SR) > 0.6).astype(np.float32) * 0.6 + 0.4
+    x = x * rat * env_ar(n, 0.15 * SR, 0.12 * SR, 1.5)
+    return stereo((x / (np.abs(x).max() + 1e-9)).astype(np.float32))
+
+
+def whoosh_soft(dur=0.35):
+    return whoosh(dur, 250, 2200, 0.5, (-0.3, 0.3))
+
+
 SFX = {
     "whoosh": lambda: whoosh(0.42),
     "whoosh_long": lambda: whoosh(0.9, 200, 5000, 0.7),
@@ -212,10 +283,14 @@ SFX = {
     "boom": boom,
     "riser": riser,
     "swell": reverse_swell,
-    "shimmer": shimmer,
     "crackle": crackle,
     "glitch": glitch,
     "swish": swish,
+    "whoosh_soft": whoosh_soft,
+    "zap": neon_zap,
+    "thunk": thunk,
+    "shutter": shutter,
+    "aperture": aperture,
 }
 
 
@@ -262,10 +337,14 @@ def build(spec):
     for ev in spec.SFX_EVENTS:
         kind, t, g = ev[0], ev[1], ev[2]
         align = ev[3] if len(ev) > 3 else "start"
-        if kind not in cache or kind in ("whoosh", "swish", "glitch"):
+        if kind == "zap":
+            cache[kind] = neon_zap(seed=int(t * 1000))
+        elif kind not in cache or kind in ("whoosh", "swish", "glitch", "whoosh_soft"):
             cache[kind] = SFX[kind]()
         place(sfx, cache[kind], t, g, align)
     mix = music + sfx * db(spec.SFX_BUS_DB)
+    if hasattr(spec, "extra_audio"):
+        mix += spec.extra_audio(N, SR)
     # fundido final
     fo = int(0.25 * SR)
     mix[-fo:] *= np.linspace(1, 0, fo)[:, None]

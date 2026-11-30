@@ -4,12 +4,12 @@ Música: "música 3" (≈100 BPM, compás = 2.40 s).  La intro corre sobre el co
 hasta su entrada plena (12.16 s) = 4.00 s del video; el cierre salta al golpe final de la
 pista (93.75 s) para que la pleca caiga en ese golpe.
 
-Cortinilla de entrada (distinta a la del video A): una pleca blanca crece desde el centro
-hasta cubrir la pantalla; aparece SOMOS en rosa; el blanco se contrae a la pleca que contiene
-al logotipo y deja ver el video; en la caída la pleca sale hacia la cámara.
+Cortinilla de entrada: tres tomas rápidas (danzante girando con rampa de velocidad, limpia con
+humo, ofrenda) y un diafragma de cámara que se cierra en blanco; al cerrarse aparece SOMOS en rosa.
+El diafragma se vuelve a abrir y descubre la toma en la entrada plena de la música.
 Cortinilla de cierre: la última toma se encoge dentro de una ventana con forma de pleca sobre
-rosa cívico, se vuelve blanca, aparece el logotipo con una onda expansiva,
-con destellos que laten con la música.
+rosa cívico; la pleca blanca cae en el golpe final y las letras S-O-M-O-S aparecen una por una
+en los golpes de tambor que siguen.  Pantalla quieta, sin pulsos ni brillos.
 """
 import math
 
@@ -34,17 +34,20 @@ BODY_END = DB[11] + HB  # 31.6
 HIT = 32.20             # golpe final de la pista (93.754)
 END_OFF = 93.754 - HIT
 
-IRIS0, IRIS1 = 1.40, 1.95
-LOGO_POP = 2.08
-CONTRACT0 = 3.55
+CLOSE0, CLOSE1 = 1.62, 2.16   # el diafragma se cierra
+LOGO_POP = 2.16
+OPEN0 = 3.42                   # el diafragma se abre hacia la caída (DROP)
+HOOK = [0.0, 0.82, 1.50, 2.16]
 
 SHOTS = [
     # --- cortinilla
-    Shot("S113536", 0.20, 0.80, z0=1.10, z1=1.18, cx=(0.42, 0.45)),
-    Shot("S121400", 0.55, IRIS1 + 0.05 - 0.80, z0=1.06, z1=1.16, cx=(0.50, 0.42), tin="whip_l"),
-    Shot(None, 0, CONTRACT0 - (IRIS1 + 0.05)),
+    Shot("S120232", 2.35, HOOK[1] - HOOK[0], z0=1.22, z1=1.08, cx=(0.47, 0.42),
+         ramp=[(0.0, 1.9), (0.45, 1.9), (0.75, 0.45), (1.0, 0.45)]),
+    Shot("IMG_0989", 28.30, HOOK[2] - HOOK[1], z0=1.06, z1=1.16, cx=(0.56, 0.42), tin="whip_l"),
+    Shot("IMG_0979", 9.70, HOOK[3] - HOOK[2], z0=1.04, z1=1.14, cx=(0.42, 0.55), tin="whip_r"),
+    Shot(None, 0, OPEN0 - HOOK[3]),
     # --- ceremonia y protagonista
-    Shot("IMG_0979", 22.15, DB[1] - CONTRACT0, z0=1.14, z1=1.04, cx=(0.50, 0.48), tin="cut"),
+    Shot("IMG_0979", 22.15, DB[1] - OPEN0, z0=1.14, z1=1.04, cx=(0.50, 0.48), tin="cut"),
     Shot("S114428", 0.20, HB, z0=1.08, z1=1.02, cx=(0.55, 0.45), tin="whip_l"),
     Shot("S121649", 0.20, HB, z0=1.02, z1=1.10, cx=(0.45, 0.50), tin="zoom"),
     Shot("S122011", 0.50, BAR, z0=1.10, z1=1.02, cx=(0.52, 0.45), tin="flash"),
@@ -56,7 +59,7 @@ SHOTS = [
     Shot("S113555", 1.20, HB, z0=1.03, z1=1.10, cx=(0.50, 0.55), tin="flash"),
     Shot("S122422", 3.00, HB, z0=1.08, z1=1.02, cx=(0.50, 0.55), tin="cut"),
     # --- el juego
-    Shot("S122440", 7.40, HB, z0=1.16, z1=1.06, cx=(0.50, 0.58), tin="zoom+flash+shake"),
+    Shot("S122440", 7.40, HB, z0=1.16, z1=1.06, cx=(0.50, 0.58), tin="zoom+flash"),
     Shot("S122919", 0.00, HB, z0=1.04, z1=1.12, cx=(0.48, 0.58), tin="whip_r"),
     Shot("S122919", 2.25, HB, z0=1.16, z1=1.08, cx=(0.52, 0.60), tin="zoom"),
     Shot("S122817", 0.00, 0.90, z0=1.06, z1=1.10, cx=(0.40, 0.55), tin="glitch"),
@@ -92,29 +95,16 @@ CAPTIONS = [
             DB[10] + 0.10, BODY_END - 0.15, align="center", y=0.12, style="punch"),
 ]
 
-SPARKS = G.Embers(n=70, seed=21, color=(255, 255, 255), rise=(-0.01, 0.03), size=(7, 20), area=(0.04, 0.96, 0.08, 0.95))
-PULSES = [x - END_OFF for x in (93.754, 94.062, 94.242, 94.662, 94.967, 95.147, 95.722, 96.166, 96.6, 97.1)]
+# golpes de tambor del final de la pista → aparece cada letra
+LETTER_HITS = [x - END_OFF for x in (94.243, 94.661, 95.146, 95.651, 96.164)]
 LOGO_W = int(0.62 * E.W)
 OUT_LOGO_W = int(0.68 * E.W)
 
 
-def pulse(t):
-    """Golpe de zoom en tiempos fuertes del cuerpo (compás y contratiempo 3/8)."""
-    if DROP <= t < BODY_END:
-        k = (t - DROP) % BAR
-        p = 0.0
-        for acc, amp in ((0.0, 0.022), (0.9, 0.012), (1.8, 0.014)):
-            d = k - acc
-            if 0 <= d < 0.4:
-                p = max(p, amp * math.exp(-d * 9))
-        return p
-    return 0.0
-
-
 def pre(t, frame):
-    # destello de la caída (sale la pleca hacia la cámara)
-    if DROP <= t < DROP + 0.25:
-        frame = E.add_white(frame, 0.7 * (1 - E.ease_out((t - DROP) / 0.25, 2)))
+    # destello corto en la caída
+    if DROP <= t < DROP + 0.22:
+        frame = E.add_white(frame, 0.35 * (1 - E.ease_out((t - DROP) / 0.22, 2)))
     return frame
 
 
@@ -124,38 +114,32 @@ def vig(t):
 
 def overlay(t, f, frame):
     W, H = E.W, E.H
-    cx, cy = W / 2, H * 0.47
-    pw, ph = G.pleca_size(LOGO_W)
-    # --- iris de pleca: crece desde el centro hasta cubrir la pantalla
-    if IRIS0 <= t < IRIS1 + 0.05:
-        q = E.ease_in(E.clamp01((t - IRIS0) / (IRIS1 - IRIS0)), 2.4)
-        hh = E.lerp(H * 0.004, H * 1.25, q)
-        m = G.rrect_mask(cx, cy, hh * (pw / ph), hh)[..., None]
-        f[:] = f * (1 - m) + 255.0 * m
-    # --- tarjeta blanca con el logotipo
-    if IRIS1 <= t < CONTRACT0:
+    cx, cy = W / 2, H * 0.50
+    # --- diafragma de cámara: se cierra en blanco, aparece SOMOS, se abre hacia la caída
+    o = None
+    if CLOSE0 <= t < LOGO_POP:
+        q = E.ease_in(E.clamp01((t - CLOSE0) / (CLOSE1 - CLOSE0)), 1.8)
+        o, rot = 1 - q, 0.9 * q
+    elif OPEN0 <= t < DROP:
+        q = E.ease_out(E.clamp01((t - OPEN0) / (DROP - OPEN0)), 2.2)
+        o, rot = q, 0.9 * (1 - q)
+    elif LOGO_POP <= t < OPEN0:
         f[:] = 255.0
-    if IRIS1 <= t < DROP + 0.32:
+    if o is not None:
+        hole, shade = G.iris(o, rot, cx, cy)
+        # láminas blancas con un sombreado gris muy leve (desaparece al cerrarse por completo)
+        st = min(1.0, o * 6)
+        blades = 255.0 - shade[..., None] * np.array([34.0, 32.0, 36.0], np.float32) * st
+        f[:] = f * hole[..., None] + blades * (1 - hole[..., None])
+    # --- logotipo: aparece en el instante en que el lente cierra; se va justo antes de abrir
+    if LOGO_POP <= t < OPEN0 + 0.12:
         u = t - LOGO_POP
-        if u >= 0:
-            sc = E.back_out(E.clamp01(u / 0.30), 2.0) * 0.18 + 0.82
-            sc *= 1 + 0.03 * E.ease_out((t - LOGO_POP) / 1.9)
-            op = E.clamp01(u / 0.10)
-            if t >= CONTRACT0:
-                # el blanco se contrae hasta la pleca y deja ver la toma
-                q = E.ease_io(E.clamp01((t - CONTRACT0) / (DROP - CONTRACT0)))
-                hh = E.lerp(H * 1.02, ph * sc, q)
-                ww = E.lerp(W * 1.02, pw * sc, q)
-                m = G.rrect_mask(cx, cy, ww, hh, E.lerp(W * 0.12, ph * sc / 2, q))[..., None]
-                ex = 1.0
-                if t >= DROP:  # sale hacia la cámara
-                    v = E.clamp01((t - DROP) / 0.32)
-                    ex = 1 + 1.8 * E.ease_in(v, 2)
-                    op *= 1 - E.ease_in(v, 1.3)
-                    m = G.rrect_mask(cx, cy, pw * sc * ex, ph * sc * ex)[..., None]
-                f[:] = f * (1 - m * op) + 255.0 * m * op
-                sc *= ex
-            G.draw_logo(f, cx, cy, LOGO_W, scale=sc, opacity=op)
+        sc = 1.0 + 0.05 * (1 - E.ease_out(E.clamp01(u / 0.22), 3))   # asienta, sin rebote
+        sc *= 1 + 0.025 * E.ease_out(E.clamp01(u / (OPEN0 - LOGO_POP)), 1.5)
+        op = E.clamp01(u / 0.05)
+        if t >= OPEN0 - 0.10:
+            op *= 1 - E.clamp01((t - (OPEN0 - 0.10)) / 0.20)
+        G.draw_logo(f, cx, cy, LOGO_W, scale=sc, opacity=op)
     # --- textos
     for c in CAPTIONS:
         c.draw(f, t)
@@ -196,36 +180,22 @@ def outro(t, f):
     wq = E.clamp01((t - (HIT - 0.10)) / 0.10)
     if wq > 0:
         if q >= 1:
-            sc = 1 + 0.06 * (1 - E.ease_out(E.clamp01((t - HIT) / 0.35), 3))
-            sc *= 1 + 0.02 * E.ease_out(E.clamp01((t - HIT) / 3.5))
-            for pt in PULSES:
-                d = t - pt
-                if 0 <= d < 0.3:
-                    sc *= 1 + 0.012 * math.exp(-d * 12)
-            # resplandor rosa claro que late
-            glow = 0.0
-            for pt in PULSES:
-                d = t - pt
-                if 0 <= d < 0.6:
-                    glow = max(glow, math.exp(-d * 6))
+            sc = 1 + 0.04 * (1 - E.ease_out(E.clamp01((t - HIT) / 0.30), 3))
             m = G.rrect_mask(cx, cy, pw * sc, ph * sc, soft=1.2, scale=1)[..., None]
             f[:] = f * (1 - m * wq) + 255.0 * m * wq
-            # onda expansiva con forma de pleca
+            # una sola onda con forma de pleca en el golpe
             v = (t - HIT) / 0.75
             if 0 <= v < 1:
                 e = E.ease_out(v, 2)
-                ring = G.rrect_ring(cx, cy, pw * (1 + 1.6 * e), ph * (1 + 1.6 * e), E.S(14) * (1 - e) + E.S(3))
-                f[:] = f + (255 - f) * ring[..., None] * 0.75 * (1 - v)
-            # logotipo
-            u = t - HIT
-            if u >= 0:
-                ls = (0.78 + 0.22 * E.back_out(E.clamp01(u / 0.28), 2.2)) * sc
-                G.draw_logo(f, cx, cy, OUT_LOGO_W, scale=ls, opacity=E.clamp01(u / 0.08))
+                ring = G.rrect_ring(cx, cy, pw * (1 + 1.2 * e), ph * (1 + 1.2 * e), E.S(10) * (1 - e) + E.S(3))
+                f[:] = f + (255 - f) * ring[..., None] * 0.6 * (1 - v)
+            # letras S-O-M-O-S, una por golpe de tambor (aparecen en 3 cuadros, sin moverse)
+            lv = [E.clamp01((t - th) / 0.08) for th in LETTER_HITS]
+            if any(x > 0 for x in lv):
+                G.draw_letters(f, cx, cy, OUT_LOGO_W * sc, lv)
         else:
             m = G.rrect_mask(cx, cy, ww, hh, r)[..., None]
             f[:] = f * (1 - m * wq) + 255.0 * m * wq
-    if t >= HIT:
-        SPARKS.draw(f, t, opacity=0.8 * E.clamp01((t - HIT) / 0.4))
     return f
 
 
@@ -236,27 +206,23 @@ MUSIC = [
 ]
 SFX_BUS_DB = 0.0
 SFX_EVENTS = [
-    ("boom", 0.0, -10),
-    ("impact", 0.0, -9),
-    ("riser", IRIS1, -8, "end"),
-    ("whoosh_up", IRIS1 - 0.08, -6, "peak"),
-    ("impact", LOGO_POP, -3),
-    ("boom", LOGO_POP, -6),
-    ("shimmer", LOGO_POP + 0.02, -11),
-    ("whoosh_long", CONTRACT0 + 0.3, -8, "peak"),
-    ("riser", DROP, -10, "end"),
+    ("impact", 0.0, -6),
+    ("boom", 0.0, -9),
+    ("whoosh", HOOK[1], -8, "peak"),
+    ("whoosh", HOOK[2], -8, "peak"),
+    ("aperture", CLOSE0 + 0.02, -9),
+    ("shutter", LOGO_POP - 0.01, -3),
+    ("boom", LOGO_POP, -9),
+    ("riser", OPEN0, -11, "end"),
+    ("aperture", OPEN0, -10),
     ("impact", DROP, -5),
-    ("boom", DROP, -8),
-    ("whoosh_up", DROP + 0.08, -9, "peak"),
-    ("riser", BODY_END + 0.55, -9, "end"),
-    ("swell", HIT, -6, "end"),
+    ("boom", DROP, -9),
     ("whoosh_long", BODY_END + 0.3, -9, "peak"),
-    ("impact", HIT, -1),
-    ("boom", HIT, -3),
-    ("shimmer", HIT + 0.04, -8),
-    ("swish", HIT + 0.42, -12),
+    ("riser", HIT, -11, "end"),
+    ("impact", HIT, -2),
+    ("boom", HIT, -5),
 ]
-for s in SHOTS[3:]:
+for s in SHOTS[4:]:
     for k in s.tin.split("+"):
         if k.startswith("whip"):
             SFX_EVENTS.append(("whoosh", s.start, -9, "peak"))
@@ -265,4 +231,4 @@ for s in SHOTS[3:]:
         elif k == "glitch":
             SFX_EVENTS.append(("glitch", s.start - 0.03, -12))
 for c in CAPTIONS:
-    SFX_EVENTS.append(("swish", c.t0, -15))
+    SFX_EVENTS.append(("whoosh_soft", c.t0, -17))
