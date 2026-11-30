@@ -6,7 +6,7 @@ segunda caída.  Cortes sobre la cuadrícula de 130 BPM (tiempo = 0.4614 s).
 
 Cortinilla de entrada: el humo del copal crece y quema la imagen a blanco; sobre el blanco
 aparece SOMOS en rosa (uso oficial).  Cortinilla de cierre: barras diagonales rosas barren
-la foto grupal, entra la pleca blanca con el logotipo y el lema en blanco, con brasas de copal.
+la foto grupal, entra la pleca blanca con el logotipo SOMOS, con brasas de copal.
 """
 import math
 
@@ -184,17 +184,9 @@ def outro(t, f):
         sc = E.back_out(E.clamp01(v / 0.40), 2.2) * (1 + 0.025 * E.ease_out(v / 3.0))
         sc = max(sc, 0.02)
         logo_w = int(0.64 * E.W)
-        cy = E.H * 0.455
+        cy = E.H * 0.50
         G.draw_pleca(f, E.W / 2, cy, logo_w, scale=sc,
                      logo_wipe=E.ease_out((v - 0.12) / 0.38, 3), logo_opacity=1.0 if v > 0.12 else 0.0)
-        # 3) lema en blanco, debajo y fuera de la pleca, mismo ancho que el logotipo
-        pw, ph = G.pleca_size(logo_w)
-        lema_w = logo_w * (1 + 0.025 * E.ease_out(v / 3.0))
-        lema_h = G.brand_alpha("lema", int(lema_w)).shape[0]
-        top = cy + ph * (1 + 0.025 * E.ease_out(v / 3.0)) / 2 + lema_h * 1.15
-        w = E.clamp01((v - 0.45) / 0.40)
-        if w > 0:
-            G.draw_lema(f, E.W / 2, top, lema_w, color=(255, 255, 255), wipe=E.ease_out(w, 3))
     return f
 
 

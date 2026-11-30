@@ -8,7 +8,7 @@ Cortinilla de entrada (distinta a la del video A): una pleca blanca crece desde 
 hasta cubrir la pantalla; aparece SOMOS en rosa; el blanco se contrae a la pleca que contiene
 al logotipo y deja ver el video; en la caída la pleca sale hacia la cámara.
 Cortinilla de cierre: la última toma se encoge dentro de una ventana con forma de pleca sobre
-rosa cívico, se vuelve blanca, aparece el logotipo con una onda expansiva y el lema en blanco,
+rosa cívico, se vuelve blanca, aparece el logotipo con una onda expansiva,
 con destellos que laten con la música.
 """
 import math
@@ -170,7 +170,7 @@ PINK = np.array(E.PINK, np.float32)
 
 def outro(t, f):
     W, H = E.W, E.H
-    cx, cy = W / 2, H * 0.455
+    cx, cy = W / 2, H * 0.50
     pw, ph = G.pleca_size(OUT_LOGO_W)
     q = E.ease_io(E.clamp01((t - BODY_END) / (HIT - BODY_END)))
     # la toma se encoge dentro de la ventana con forma de pleca
@@ -208,7 +208,7 @@ def outro(t, f):
                 d = t - pt
                 if 0 <= d < 0.6:
                     glow = max(glow, math.exp(-d * 6))
-            m = G.rrect_mask(cx, cy, pw * sc, ph * sc)[..., None]
+            m = G.rrect_mask(cx, cy, pw * sc, ph * sc, soft=1.2, scale=1)[..., None]
             f[:] = f * (1 - m * wq) + 255.0 * m * wq
             # onda expansiva con forma de pleca
             v = (t - HIT) / 0.75
@@ -221,12 +221,6 @@ def outro(t, f):
             if u >= 0:
                 ls = (0.78 + 0.22 * E.back_out(E.clamp01(u / 0.28), 2.2)) * sc
                 G.draw_logo(f, cx, cy, OUT_LOGO_W, scale=ls, opacity=E.clamp01(u / 0.08))
-            # lema
-            w = E.clamp01((t - HIT - 0.42) / 0.38)
-            if w > 0:
-                lema_w = OUT_LOGO_W * sc
-                lema_h = G.brand_alpha("lema", int(lema_w)).shape[0]
-                G.draw_lema(f, cx, cy + ph * sc / 2 + lema_h * 1.15, lema_w, color=(255, 255, 255), wipe=E.ease_out(w, 3))
         else:
             m = G.rrect_mask(cx, cy, ww, hh, r)[..., None]
             f[:] = f * (1 - m * wq) + 255.0 * m * wq
