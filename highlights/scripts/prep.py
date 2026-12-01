@@ -58,8 +58,12 @@ def photo(name):
 
 
 if __name__ == "__main__":
+    import sys
+    only = set(sys.argv[1:])  # opcional: ids de tomas a regenerar
     photos = set()
     for s in EDL["shots"]:
+        if only and s["id"] not in only:
+            continue
         if s["kind"] == "video":
             video_shot(s)
         elif s["kind"] == "photo":

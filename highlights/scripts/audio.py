@@ -213,7 +213,7 @@ def build_sfx():
     # 6) tensión hacia el silencio de la canción
     r0 = 20.062
     rz = riser(C["white"] - r0)
-    rz[-int(0.01 * SR):] *= np.linspace(1, 0, int(0.01 * SR))
+    rz[-int(0.18 * SR):] *= np.linspace(1, 0, int(0.18 * SR)) ** 2
     place(sfx, pan(rz, 0), r0, 0.75)
     # 7) cierre: "Porque juntos SOMOS" -> "Miguel Hidalgo" -> ta-ta -> SOMOS
     place(sfx, pan(swish(0.18, 0.12), -0.2), C["porque"] - 0.04, 1.0)

@@ -220,7 +220,7 @@
   }
   function zoomOf(s, t) {
     const u = clamp((t - s.t0) / (s.t1 - s.t0));
-    const e = s.ease === 'in' ? easeInCubic(u) : easeInOutSine(u) * 0.35 + u * 0.65;
+    const e = s.ease === 'in' ? easeInCubic(u) : s.ease === 'inout' ? easeInOutSine(u) : easeInOutSine(u) * 0.35 + u * 0.65;
     let z = lerp(s.z[0], s.z[1], e);
     if (s.punch && t >= s.punch[0]) {
       const v = clamp((t - s.punch[0]) / (s.t1 - s.punch[0]));
@@ -582,8 +582,17 @@
       if (s.flash) flashAt(t, s.t0);
       if (s.punch) flashAt(t, s.punch[0], 0.45, 0.06);
       if (s.toWhite) {
-        const a = clamp((t - (s.t1 - s.toWhite)) / s.toWhite);
-        if (a > 0) { ctx.save(); ctx.globalAlpha = a * a; paperFill(ctx); ctx.restore(); }
+        // disolución luminosa a blanco: la luz crece, destella en el golpe y se asienta en blanco
+        const u = clamp((t - (s.t1 - s.toWhite)) / s.toWhite);
+        const a = u * u * (3 - 2 * u);
+        if (a > 0) {
+          let glow = a * 0.75;
+          if (s.bloomAt) glow += 0.6 * Math.exp(-Math.pow((t - s.bloomAt) / 0.06, 2));
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = clamp(glow); ctx.drawImage(tex.flash, 0, 0);
+          ctx.globalCompositeOperation = 'source-over'; paperFill(ctx, Math.pow(a, 1.6));
+          ctx.restore();
+        }
       }
     }
     for (const b of EDL.texts || []) drawTextBlock(b, t);

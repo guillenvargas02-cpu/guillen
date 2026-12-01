@@ -17,7 +17,7 @@ python3 scripts/encode.py    # renders/somos-highlights-4k.mp4
 - Textos de contexto (`texts` en edl.json): "Reunión vecinal · Colonia Popotla", "Escuchando a nuestros
   vecinos y vecinas", "Compartiendo nuestras ideas", "Una nueva alternativa". Fira Sans Condensed
   (sustituto libre de Bernino Narrow) y Hind Siliguri (secundaria del manual), licencia OFL en `assets/fonts`.
-- Cierre (`close` en edl.json): "Porque juntos SOMOS" (22.709–24.5 s) → "SOMOS Miguel Hidalgo" con la
+- Cierre (`close` en edl.json): "Porque juntos SOMOS" (23.0–24.5 s, tras una disolución luminosa a blanco con destello en el golpe de 22.709 s) → "SOMOS Miguel Hidalgo" con la
   proporción del logotipo local del manual (24.526 s) → SOMOS solo con el golpe final (26.343 s) hasta el fin.
   La música sigue bajo las tarjetas, se cierra con un filtro y se disuelve en eco; percusión en SOMOS,
   Miguel Hidalgo, ta-ta (25.738, 26.04) y golpe final.
