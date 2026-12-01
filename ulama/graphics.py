@@ -364,3 +364,89 @@ def iris(openness, rot, cx=None, cy=None, n=7, curl=0.55, scale=2):
     hole = cv2.resize(hole, (W, H), interpolation=cv2.INTER_LINEAR)
     shade = cv2.resize(shade, (W, H), interpolation=cv2.INTER_LINEAR)
     return hole, shade
+
+
+# ----------------------------------------------------------------------------- ráfaga de humo
+
+def _smoke_tex(seed):
+    key = ("smoketex", seed, W, H)
+    if key not in _cache:
+        r = np.random.default_rng(seed)
+        sw, sh = W // 6, H // 6 * 3  # textura tres pantallas de alto para desplazarla hacia arriba
+        acc = np.zeros((sh, sw), np.float32)
+        for cell, amp in ((90, 1.0), (45, 0.55), (22, 0.3), (11, 0.15)):
+            c = max(2, int(cell * sw / 360))
+            n = r.normal(0, 1, (sh // c + 3, sw // c + 3)).astype(np.float32)
+            n = cv2.resize(n, ((sw // c + 3) * c, (sh // c + 3) * c), interpolation=cv2.INTER_CUBIC)[c:c + sh, c:c + sw]
+            acc += n * amp
+        acc = (acc - acc.mean()) / (acc.std() + 1e-6)
+        _cache[key] = 0.5 + 0.5 * np.tanh(acc * 0.9)
+    return _cache[key]
+
+
+def smoke_field(t, seed=0, rise=0.55, swirl=0.04):
+    """Campo de humo 0..1 (H,W) que sube; rise en pantallas por segundo."""
+    tex = _smoke_tex(seed)
+    sh = tex.shape[0] // 3
+    sw = tex.shape[1]
+    off = (t * rise * sh) % (2 * sh)
+    y0 = int(2 * sh - off)
+    win = tex[y0:y0 + sh]
+    if win.shape[0] < sh:
+        win = np.vstack([win, tex[:sh - win.shape[0]]])
+    dx = int(math.sin(t * 1.7) * swirl * sw)
+    win = np.roll(win, dx, axis=1)
+    return cv2.resize(win, (W, H), interpolation=cv2.INTER_CUBIC)
+
+
+_ygrad = {}
+
+
+def ygrad():
+    if (W, H) not in _ygrad:
+        _ygrad[(W, H)] = np.repeat(np.linspace(0, 1, H, dtype=np.float32)[:, None], W, axis=1)
+    return _ygrad[(W, H)]
+
+
+def rgrad(cx=0.5, cy=0.5):
+    key = ("rg", W, H, cx, cy)
+    if key not in _cache:
+        y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+        d = np.sqrt(((x - cx * W) / W) ** 2 + ((y - cy * H) / W) ** 2)
+        _cache[key] = d / d.max()
+    return _cache[key]
+
+
+def smooth(edge0, edge1, x):
+    k = np.clip((x - edge0) / (edge1 - edge0), 0, 1)
+    return k * k * (3 - 2 * k)
+
+
+def smoke_color(field):
+    """Humo blanco con volumen: sombras grises suaves donde el campo es más denso."""
+    shade = 255.0 - (1 - field) * 34.0
+    return np.stack([shade - 2, shade, shade + 1], axis=-1)
+
+
+def draw_letters_each(img_f, cx, cy, width, levels, scales):
+    """Como draw_letters, pero cada letra con su propia escala alrededor de su centro."""
+    base = letter_alphas(int(width))
+    h0, w0 = base[0].shape
+    key = ("lcent", int(width))
+    if key not in _cache:
+        cents = []
+        for a in base:
+            ys, xs = np.nonzero(a > 0.5)
+            cents.append((xs.mean(), ys.mean()))
+        _cache[key] = cents
+    cents = _cache[key]
+    ox, oy = cx - w0 / 2, cy - h0 / 2
+    for i, (lv, s) in enumerate(zip(levels, scales)):
+        if lv <= 0.01:
+            continue
+        ws = max(8, int(round(width * s / 4)) * 4)  # cuantizado para reutilizar la caché
+        a = letter_alphas(ws)[i]
+        k = ws / width
+        px = ox + cents[i][0] - cents[i][0] * k
+        py = oy + cents[i][1] - cents[i][1] * k
+        paste_color(img_f, a, PINK_T, px, py, lv)
