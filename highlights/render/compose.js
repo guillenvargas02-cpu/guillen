@@ -381,10 +381,16 @@
   function fitLine(L) {
     ctx.save();
     let size = L.size;
-    ctx.font = fontFor({ ...L, size });
-    let w = ctx.measureText(L.text).width;
+    // la etiqueta lleva espaciado entre letras: se mide igual que se dibuja (sin el espacio final)
+    const measure = () => {
+      ctx.font = fontFor({ ...L, size });
+      const ls = L.kind === 'tag' ? Math.round(size * 0.08) : 0;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = `${ls}px`;
+      return ctx.measureText(L.text).width - ls;
+    };
+    let w = measure();
     const limit = TX.maxW - (L.kind === 'plain' ? 0 : 80);
-    if (w > limit) { size = Math.floor(size * limit / w); ctx.font = fontFor({ ...L, size }); w = ctx.measureText(L.text).width; }
+    if (w > limit) { size = Math.floor(size * limit / w); w = measure(); }
     ctx.restore();
     return { ...L, size, w };
   }
@@ -420,7 +426,7 @@
       const padY = L.kind === 'box' ? L.size * 0.13 : L.kind === 'tag' ? L.size * 0.42 : 0;
       const base = y - desc - padY;
       geo[i] = { L, base, top: base - asc - padY, bot: base + desc + padY };
-      y = geo[i].top - (L.kind === 'plain' ? L.size * 0.07 : L.size * 0.1) - (i > 0 && lines[i - 1].kind === 'tag' ? 26 : 0);
+      y = geo[i].top - (L.kind === 'plain' ? L.size * 0.07 : L.size * 0.1) - (i > 0 && lines[i - 1].kind === 'tag' ? 70 : 0);
     }
     geo.forEach((G, i) => {
       const L = G.L;
