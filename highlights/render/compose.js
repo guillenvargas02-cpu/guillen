@@ -95,56 +95,6 @@
       g2.filter = 'blur(0.6px)'; g2.drawImage(c, 0, 0);
       tex.paper = c2;
     }
-    // Humo para volumen de luz (alfa)
-    {
-      const r = rng(11);
-      const out = mk(1080, 1920), go = out.getContext('2d');
-      [[18, 32, 60, 0.9], [36, 64, 26, 0.6], [72, 128, 12, 0.35]].forEach(([w, h, blur, a]) => {
-        const s = mk(w, h), gs = s.getContext('2d');
-        const id = gs.createImageData(w, h);
-        for (let i = 0; i < id.data.length; i += 4) {
-          id.data[i] = id.data[i + 1] = id.data[i + 2] = 255; id.data[i + 3] = Math.floor(r() * 255);
-        }
-        gs.putImageData(id, 0, 0);
-        go.save(); go.globalAlpha = a; go.filter = `blur(${blur}px)`; go.imageSmoothingQuality = 'high';
-        go.drawImage(s, -60, -60, 1200, 2040); go.restore();
-      });
-      tex.haze = out;
-    }
-    // Cono de luz (blanco cálido rosado), vertical: arriba estrecho, abajo ancho
-    {
-      const bw = 1000, bh = 4600, c = mk(bw, bh), g = c.getContext('2d');
-      g.globalCompositeOperation = 'lighter';
-      const layers = 7;
-      for (let k = 0; k < layers; k++) {
-        const f = 1 - k / layers;               // ancho relativo
-        const top = 26 * f + 6, bot = (bw * 0.5 - 20) * f;
-        const grad = g.createLinearGradient(0, 0, 0, bh);
-        grad.addColorStop(0.0, 'rgba(255,240,248,0.34)');
-        grad.addColorStop(0.18, 'rgba(255,232,244,0.20)');
-        grad.addColorStop(0.55, 'rgba(255,228,242,0.10)');
-        grad.addColorStop(1.0, 'rgba(255,228,242,0.0)');
-        g.fillStyle = grad;
-        g.beginPath();
-        g.moveTo(bw / 2 - top, 0); g.lineTo(bw / 2 + top, 0);
-        g.lineTo(bw / 2 + bot, bh); g.lineTo(bw / 2 - bot, bh); g.closePath();
-        g.fill();
-      }
-      const c2 = mk(bw, bh), g2 = c2.getContext('2d');
-      g2.filter = 'blur(22px)'; g2.drawImage(c, 0, 0);
-      tex.beam = c2;
-    }
-    // Charco de luz (radial)
-    {
-      const s = 512, c = mk(s, s), g = c.getContext('2d');
-      const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-      grad.addColorStop(0, 'rgba(255,238,247,0.85)');
-      grad.addColorStop(0.35, 'rgba(255,226,241,0.42)');
-      grad.addColorStop(0.7, 'rgba(255,214,235,0.12)');
-      grad.addColorStop(1, 'rgba(255,214,235,0)');
-      g.fillStyle = grad; g.fillRect(0, 0, s, s);
-      tex.pool = c;
-    }
     // Viñeta para footage
     {
       const c = mk(W, H), g = c.getContext('2d');
@@ -164,15 +114,6 @@
       g.fillStyle = grad; g.fillRect(0, 0, W, H);
       tex.flash = c;
     }
-    // versiones rosadas (eco del reflector en el cierre sobre blanco)
-    for (const k of ['beam', 'pool']) {
-      const src = tex[k], c = mk(src.width, src.height), g = c.getContext('2d');
-      g.drawImage(src, 0, 0);
-      g.globalCompositeOperation = 'source-in';
-      g.fillStyle = PINK; g.fillRect(0, 0, c.width, c.height);
-      tex[k + 'Pink'] = c;
-    }
-    tex.beamLayer = mk(W, H);
     tex.overlay = mk(W, H);
   }
 
@@ -187,103 +128,80 @@
     c.restore();
   }
 
-  // ---------- intro: escenario ----------
-  // Envolvente de un reflector que se enciende (clack): sube seco, sobrepico y parpadeo breve
-  function lamp(d, i) {
-    if (d < 0) return 0;
-    let v = 1 - Math.exp(-d / 0.012);
-    v *= 1 + 0.55 * Math.exp(-d / 0.08);
-    if (d > 0.045 && d < 0.075) v *= 0.62;
-    if (d > 0.11 && d < 0.13) v *= 0.85;
-    v *= 1 + 0.025 * Math.sin(d * 31 + i * 1.7) + 0.015 * Math.sin(d * 77 + i);
-    return v;
+  // ---------- intro: letras que se encienden ----------
+  // Cada letra se enciende como una luz: chispazo (on-off-on), destello de su propia luz
+  // detrás y un pulso que se expande. El relleno de la letra siempre es rosa plano.
+  function buildLetterLight() {
+    tex.letterLight = letters.map((L, i) => {
+      const pad = 420;
+      const w = Math.ceil(L.bbox.w * LS + pad * 2), h = Math.ceil(L.bbox.h * LS + pad * 2);
+      const ox = LX + L.bbox.x0 * LS - pad, oy = LY + L.bbox.y0 * LS - pad;
+      const shape = mk(w, h), g = shape.getContext('2d');
+      g.translate(-ox, -oy); g.translate(LX, LY); g.scale(LS, LS);
+      g.fillStyle = PINK; g.fill(L.path);
+      const blurred = (r) => { const c = mk(w, h), q = c.getContext('2d'); q.filter = `blur(${r}px)`; q.drawImage(shape, 0, 0); return c; };
+      return { ox, oy, w, h, soft: blurred(110), mid: blurred(34), tight: blurred(9) };
+    });
   }
 
-  function beamSource(i) {
-    const [cx] = letterCenter(i);
-    return [cx + (cx - W / 2) * 0.42, -260];
+  // envolvente de encendido: [visibilidad de la letra, intensidad de su luz]
+  function power(d) {
+    if (d < -0.5 / FPS) return [0, 0];
+    const fr = Math.round(d * FPS);
+    if (fr === 1) return [0, 0.06];             // parpadeo: se apaga un cuadro
+    const light = 0.42 + 1.5 * Math.exp(-Math.max(0, d) / 0.13);
+    return [1, light];
+  }
+
+  function drawLightGlow(c, i, light, scale = 1, alpha = 1) {
+    const L = tex.letterLight[i];
+    const [cx, cy] = letterCenter(i);
+    c.save();
+    c.translate(cx, cy); c.scale(scale, scale); c.translate(-cx, -cy);
+    c.globalAlpha = clamp(alpha * light * 0.55); c.drawImage(L.soft, L.ox, L.oy);
+    c.globalAlpha = clamp(alpha * light * 0.65); c.drawImage(L.mid, L.ox, L.oy);
+    c.restore();
   }
 
   function drawStage(t, boost) {
     const I = EDL.intro;
     ctx.fillStyle = '#060305';
     ctx.fillRect(0, 0, W, H);
-    const lit = I.letters.map((T, i) => lamp(t - T, i) * boost);
-
-    const bl = tex.beamLayer, b = bl.getContext('2d');
-    b.setTransform(1, 0, 0, 1, 0, 0);
-    b.globalCompositeOperation = 'source-over';
-    b.clearRect(0, 0, W, H);
-    b.globalCompositeOperation = 'lighter';
-    const floorY = LY + LOGO.h * LS + 760;
-    for (let i = 0; i < 5; i++) {
-      const L = lit[i];
-      if (L <= 0) continue;
-      const [cx, cy] = letterCenter(i);
-      const [sx, sy] = beamSource(i);
-      const ang = Math.atan2(cx - sx, cy - sy);
-      // cono: termina en el piso
-      b.save();
-      b.beginPath(); b.rect(0, 0, W, floorY); b.clip();
-      b.translate(sx, sy); b.rotate(-ang);
-      b.globalAlpha = clamp(0.78 * L, 0, 1);
-      b.drawImage(tex.beam, -tex.beam.width / 2, 0);
-      if (L > 1.28) { b.globalAlpha = clamp((L - 1.28) * 0.8, 0, 1); b.drawImage(tex.beam, -tex.beam.width / 2, 0); }
-      b.restore();
-      // charco en el fondo detrás de la letra
-      const lw = letters[i].bbox.w * LS, lh = letters[i].bbox.h * LS;
-      b.globalAlpha = clamp(0.5 * L, 0, 1);
-      b.drawImage(tex.pool, cx - lw * 1.3, cy - lh * 2.0, lw * 2.6, lh * 4.0);
-      // donde el haz toca el piso
-      const k = (floorY - sy) / (cy - sy);
-      const fx = sx + (cx - sx) * k;
-      b.globalAlpha = clamp(0.42 * L, 0, 1);
-      b.drawImage(tex.pool, fx - 560, floorY - 150, 1120, 300);
-      // brillo de la lámpara en el borde superior
-      b.globalAlpha = clamp(0.7 * L, 0, 1);
-      b.drawImage(tex.pool, sx - 330, -330, 660, 520);
+    const st = I.letters.map(T => power(t - T));
+    // luz ambiental que las letras derraman sobre el fondo
+    const amb = st.reduce((a, [, l]) => a + l, 0) / 5 * boost;
+    if (amb > 0) {
+      const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, H * 0.55);
+      g.addColorStop(0, `rgba(228,0,124,${clamp(0.20 * amb, 0, 0.5)})`);
+      g.addColorStop(0.45, `rgba(228,0,124,${clamp(0.06 * amb, 0, 0.2)})`);
+      g.addColorStop(1, 'rgba(228,0,124,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
-    // volumen: el humo recorta el haz
-    b.globalCompositeOperation = 'destination-out';
-    b.globalAlpha = 0.62;
-    const dx = (t * 38) % W, dy = (t * 22) % H;
-    b.drawImage(tex.haze, -dx, -dy, W, H); b.drawImage(tex.haze, W - dx, -dy, W, H);
-    b.drawImage(tex.haze, -dx, H - dy, W, H); b.drawImage(tex.haze, W - dx, H - dy, W, H);
-    b.globalAlpha = 1;
-    b.globalCompositeOperation = 'source-over';
-
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(bl, 0, 0);
-    // polvo suspendido dentro de los haces
-    for (let i = 0; i < 5; i++) {
-      const L = lit[i];
-      if (L <= 0) continue;
-      const [cx, cy] = letterCenter(i);
-      const [sx, sy] = beamSource(i);
-      const ang = Math.atan2(cx - sx, cy - sy);
-      const r = rng(100 + i);
-      ctx.save();
-      ctx.translate(sx, sy); ctx.rotate(-ang);
-      for (let k = 0; k < 90; k++) {
-        const s0 = r(), lat = r() * 2 - 1, ph = r() * 6.28, sz = 1.6 + r() * 3.4, sp = 0.4 + r();
-        const y = ((s0 * 3300 + t * 55 * sp) % 3300) + 300;
-        const half = 26 + (y / 4600) * (tex.beam.width * 0.5 - 20) * 0.75;
-        const x = lat * half + 14 * Math.sin(t * 0.9 * sp + ph);
-        const tw = 0.55 + 0.45 * Math.sin(t * 3.1 * sp + ph * 3);
-        const a = clamp(L, 0, 1.4) * 0.55 * (1 - lat * lat) * tw * (1 - y / 4200);
-        if (a <= 0.01) continue;
-        ctx.globalAlpha = clamp(a, 0, 1);
-        ctx.fillStyle = '#fff3f9';
-        ctx.beginPath(); ctx.arc(x, y, sz, 0, 6.2832); ctx.fill();
+    I.letters.forEach((T, i) => {
+      const [vis, light] = st[i];
+      if (light <= 0) return;
+      drawLightGlow(ctx, i, light * boost);
+      // pulso que sale de la letra al encenderse
+      const d = t - T;
+      if (d >= 0 && d < 0.4) {
+        const u = d / 0.4;
+        const L = tex.letterLight[i];
+        const [cx, cy] = letterCenter(i);
+        const sc = 1 + 0.32 * easeOutCubic(u);
+        ctx.save();
+        ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+        ctx.globalAlpha = clamp(0.9 * Math.pow(1 - u, 2)); ctx.drawImage(L.tight, L.ox, L.oy);
+        ctx.restore();
       }
-      ctx.restore();
-    }
+    });
     ctx.restore();
-    // letras: rosa plano, sin iluminar
-    const on = [];
-    I.letters.forEach((T, i) => { if (t >= T - 0.5 / FPS) on.push(i); });
-    drawLogo(ctx, on);
+    // letras: rosa plano, misma forma; solo cambia si están encendidas
+    I.letters.forEach((T, i) => {
+      const [vis] = st[i];
+      if (vis > 0) drawLogo(ctx, [i], vis);
+    });
   }
 
   // ---------- footage ----------
@@ -457,14 +375,28 @@
   // ---------- cierre ----------
   function drawClose(t) {
     const C = EDL.close;
+    const [h1, h2, h3, h4] = C.hits;
     paperFill(ctx);
-    if (t < C.hit - 0.5 / FPS) return;
-    const d = Math.max(0, t - C.hit);
-    // aparición en el golpe: entra grande y se asienta, con estela breve
-    const p = clamp(d / 0.55);
-    const push = 1 + 0.03 * clamp(d / (EDL.total - C.hit));
-    const s = (1 + 0.12 * (1 - easeOutExpo(p))) * push;
+    if (t < h1 - 0.5 / FPS) return;
+    const d = Math.max(0, t - h1);
+    // golpe 1: el logo entra grande y se asienta
+    let s = 1 + 0.12 * (1 - easeOutExpo(clamp(d / 0.5)));
+    // golpes 2 y 3: empujes cortos
+    for (const h of [h2, h3]) if (t >= h - 0.5 / FPS) s += 0.028 * Math.exp(-Math.max(0, t - h) / 0.07);
+    // golpe final: empuje fuerte + sacudida seca
+    let sx = 0, sy = 0;
+    if (t >= h4 - 0.5 / FPS) {
+      const e = Math.max(0, t - h4);
+      s += 0.07 * Math.exp(-e / 0.09);
+      const A = 26 * Math.exp(-e / 0.07);
+      sx = A * Math.sin(e * 95); sy = A * 0.6 * Math.cos(e * 120);
+    }
+    // después del final, acercamiento casi imperceptible
+    s *= 1 + 0.018 * clamp((t - h4) / (EDL.total - h4));
+    ctx.save();
+    ctx.translate(sx, sy);
     drawWhiteLogo(ctx, t, s);
+    ctx.restore();
   }
 
   // ---------- cuadro ----------
@@ -472,6 +404,7 @@
     EDL = edl; LOGO = logo; W = edl.width; H = edl.height; FPS = edl.fps;
     setupLogo();
     buildTextures();
+    buildLetterLight();
     return true;
   };
 

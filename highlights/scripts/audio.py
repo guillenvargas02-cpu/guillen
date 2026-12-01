@@ -2,10 +2,12 @@
 """Diseño sonoro y mezcla.
 
 Efectos sintetizados (deterministas) + música, sincronizados con edl.json:
-  - clack de reflector por letra de SOMOS (paneo de izquierda a derecha)
-  - golpe de luz total (boom + brillo) y succión previa
+  - encendido eléctrico por letra de SOMOS (paneo de izquierda a derecha)
+  - golpe de luz total (tambor grave) y succión previa
   - whoosh del zoom a través de la O, barridos y paneles
-  - riser hacia el silencio de la canción e impacto del cierre
+  - riser hacia el silencio de la canción y cierre de percusión (golpe, ta-ta, golpe final)
+Mejora de la canción: realineación de canales (llegaban desfasados ~0.2 ms), graves en mono,
+estéreo más sólido, ecualización correctiva y compresión suave.
 Salida: build/audio/mix.wav (48 kHz, estéreo, -14 LUFS, -1 dBTP)
 """
 import json
@@ -91,28 +93,53 @@ def reverb(x, decay=0.45, length=1.6, wet=0.25, tone=5000, seed=7):
 
 # ---------------- efectos ----------------
 def clack(pitch=1.0):
-    """Reflector de escenario encendiéndose: clic mecánico + golpe grave + zumbido."""
+    """Letra que se enciende: clic de interruptor + golpe grave + chispazo eléctrico (on-off-on)."""
     d = 0.9
     t = t_axis(d)
-    click = hp(noise(d), 1800) * np.exp(-t / 0.0035) * 0.9
-    f = 46 + 30 * pitch * np.exp(-t / 0.05)
-    thump = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.085) * (1 - np.exp(-t / 0.002)) * 1.1
-    body = bp(noise(d), 180, 700) * np.exp(-t / 0.035) * 0.45
-    ring = (np.sin(2 * np.pi * 1180 * pitch * t) + 0.6 * np.sin(2 * np.pi * 2410 * pitch * t)) * np.exp(-t / 0.05) * 0.05
-    hum_env = (1 - np.exp(-t / 0.02)) * np.exp(-t / 0.3)
-    hum = (np.sin(2 * np.pi * 100 * t) + 0.5 * np.sin(2 * np.pi * 200 * t) + 0.25 * np.sin(2 * np.pi * 300 * t)) * hum_env * 0.05
-    return click + thump + body + ring + hum
+    click = hp(noise(d), 1800) * np.exp(-t / 0.0035) * 0.8
+    f = 46 + 34 * pitch * np.exp(-t / 0.05)
+    thump = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.09) * (1 - np.exp(-t / 0.002)) * 1.15
+    body = bp(noise(d), 160, 600) * np.exp(-t / 0.035) * 0.45
+    buzz = np.sign(np.sin(2 * np.pi * 100 * t)) * bp(noise(d), 1500, 5000)
+    gate = ((t < 0.03) | ((t > 0.066) & (t < 0.1))).astype(float)
+    zap = onepole_lp(buzz * gate, 6000) * 0.18
+    hum_env = (t > 0.066) * np.exp(-np.maximum(t - 0.066, 0) / 0.25)
+    hum = (np.sin(2 * np.pi * 100 * t) + 0.5 * np.sin(2 * np.pi * 200 * t)) * hum_env * 0.04
+    return click + thump + body + zap + hum
 
 
-def boom(d=2.0, f0=58, f1=30, tau=0.5, bright=1.0):
+def drum(f_hi=120, f_lo=52, tau=0.38, sub=True, snare=0.3, d=2.5):
+    """Tambor grave tipo taiko con capa opcional de tarola y sub."""
     t = t_axis(d)
-    f = f1 + (f0 - f1) * np.exp(-t / 0.12)
-    sub = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / tau) * (1 - np.exp(-t / 0.003))
-    punch = onepole_lp(noise(d), 900) * np.exp(-t / 0.03) * 2.2
-    air = hp(noise(d), 5000) * np.exp(-t / 0.5) * 0.10 * bright
-    shimmer = sum(np.sin(2 * np.pi * fr * t + k) for k, fr in enumerate([2093, 2640, 3136, 4186, 5274]))
-    shimmer = shimmer * np.exp(-t / 0.9) * (1 - np.exp(-t / 0.01)) * 0.018 * bright
-    return sub * 1.0 + punch * 0.5 + air + shimmer
+    att = 1 - np.exp(-t / 0.0015)
+    f = f_lo + (f_hi - f_lo) * np.exp(-t / 0.04)
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / tau) * att
+    skin = onepole_lp(noise(d), 2500) * np.exp(-t / 0.012) * 0.8
+    body = bp(noise(d), 80, 500) * np.exp(-t / 0.06) * 0.5
+    x = tone + skin + body
+    if snare:
+        x += (bp(noise(d), 1200, 6500) * np.exp(-t / 0.11) + 0.6 * np.sin(2 * np.pi * 185 * t) * np.exp(-t / 0.04)) * snare
+    if sub:
+        fs = 34 + 14 * np.exp(-t / 0.1)
+        x += np.sin(2 * np.pi * np.cumsum(fs) / SR) * np.exp(-t / 0.6) * att * 0.9
+    return x
+
+
+def wide(fn, **kw):
+    """Dos capas con afinación ligeramente distinta, abiertas en estéreo."""
+    a = fn(**kw)
+    kw2 = dict(kw)
+    kw2["f_hi"] = kw["f_hi"] * 1.04
+    kw2["f_lo"] = kw["f_lo"] * 1.03
+    b = fn(**kw2)
+    return np.stack([0.65 * a + 0.35 * b, 0.35 * a + 0.65 * b], 1)
+
+
+def crash_dark(d=3.0):
+    """Platillo oscuro (sin agudos brillantes) para el golpe final."""
+    t = t_axis(d)
+    x = onepole_lp(hp(noise(d), 350), 4500) * np.exp(-t / 0.8) * (1 - np.exp(-t / 0.004))
+    return x * 0.22
 
 
 def swell(d=0.5):
@@ -160,7 +187,7 @@ def build_sfx():
         place(sfx, reverb(pan(clack(pi), p), decay=0.5, wet=0.32, tone=4200), T - 0.004, 0.95)
     # 2) luz total
     place(sfx, pan(swell(0.45), 0), I["flood"] - 0.45, 1.0)
-    place(sfx, reverb(boom(2.2, 60, 31, 0.55, 1.0), decay=0.7, wet=0.3), I["flood"], 1.0)
+    place(sfx, reverb(wide(drum, f_hi=115, f_lo=50, tau=0.4, sub=True, snare=0.35), decay=0.8, wet=0.3), I["flood"], 0.85)
     # 3) zoom a través de la O
     d = I["zoomEnd"] - I["zoomStart"] + 0.08
     place(sfx, reverb(whoosh(d, 250, 5200, 2.6, 0.18, 0.55), decay=0.35, wet=0.2), I["zoomStart"] - 0.08, 1.0)
@@ -174,8 +201,8 @@ def build_sfx():
             place(sfx, pan(swish(0.2, 0.28), -0.4 if k % 2 == 0 else 0.4), tin - 0.03, 1.0)
         if s.get("flash"):
             t = t_axis(0.3)
-            pop = hp(noise(0.3), 3500) * np.exp(-t / 0.05) * 0.10
-            place(sfx, reverb(pop, decay=0.3, wet=0.3), s["t0"], 1.0)
+            whump = onepole_lp(noise(0.3), 400) * np.exp(-t / 0.05) * 0.35
+            place(sfx, whump, s["t0"], 1.0)
         if s.get("punch"):
             t = t_axis(0.3)
             place(sfx, onepole_lp(noise(0.3), 700) * np.exp(-t / 0.03) * 0.6, s["punch"][0], 1.0)
@@ -184,9 +211,51 @@ def build_sfx():
     rz = riser(C["white"] - r0)
     rz[-int(0.01 * SR):] *= np.linspace(1, 0, int(0.01 * SR))
     place(sfx, pan(rz, 0), r0, 0.9)
-    place(sfx, reverb(boom(3.0, 62, 29, 0.7, 1.3), decay=0.9, wet=0.35), C["hit"], 1.05)
-    place(sfx, reverb(pan(clack(0.9), 0), decay=0.6, wet=0.3), C["hit"] - 0.004, 0.55)
+    h1, h2, h3, h4 = C["hits"]
+    place(sfx, reverb(wide(drum, f_hi=120, f_lo=50, tau=0.42, sub=True, snare=0.45), decay=0.9, wet=0.3), h1, 1.0)
+    place(sfx, reverb(wide(drum, f_hi=165, f_lo=86, tau=0.2, sub=False, snare=0.3, d=1.2), decay=0.7, wet=0.28), h2, 0.75)
+    place(sfx, reverb(wide(drum, f_hi=150, f_lo=76, tau=0.22, sub=False, snare=0.3, d=1.2), decay=0.7, wet=0.28), h3, 0.8)
+    fin = wide(drum, f_hi=125, f_lo=46, tau=0.6, sub=True, snare=0.55, d=3.2)
+    fin[: len(crash_dark())] += pan(crash_dark(), 0)
+    place(sfx, reverb(fin, decay=1.3, length=3.0, wet=0.36, tone=3500), h4, 1.1)
     return sfx
+
+
+def fft_band(x, lo=None, hi=None):
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    if lo is not None:
+        X[f < lo] = 0
+    if hi is not None:
+        X[f >= hi] = 0
+    return np.fft.irfft(X, len(x))
+
+
+def enhance_music(src, dst):
+    """Repara y pule la canción (viene de WhatsApp, AAC 128 kb/s)."""
+    x = read_wav(src)
+    L, R = x[:, 0].copy(), x[:, 1].copy()
+    # 1) el canal derecho llega 10 muestras tarde: se adelanta (quita el efecto peine)
+    lag = 10
+    R = np.concatenate([R[lag:], np.zeros(lag)])
+    # 2) medio/lados: graves en mono, lados un poco más contenidos
+    M, S = (L + R) / 2, (L - R) / 2
+    S = fft_band(S, lo=160) * 0.78
+    write_wav(dst.with_suffix(".align.wav"), np.stack([M + S, M - S], 1) * 0.9)
+    # 3) ecualización y compresión de pegamento
+    eq = ",".join([
+        "highpass=f=28:p=2",
+        "bass=g=5.5:f=105:w=0.7",
+        "equalizer=f=320:t=q:w=1.0:g=-0.5",
+        "equalizer=f=750:t=q:w=0.9:g=-3",
+        "equalizer=f=3000:t=q:w=1.1:g=2",
+        "treble=g=3:f=9500:w=0.6",
+        "acompressor=threshold=-20dB:ratio=2:attack=25:release=220:makeup=1.5",
+    ])
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", dst.with_suffix(".align.wav"), "-af", eq, "-ar", str(SR),
+                    dst], check=True)
+    y = read_wav(dst)
+    return y / max(1.0, np.abs(y).max() / 0.98)
 
 
 def read_wav(p):
@@ -207,13 +276,13 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", ROOT / "assets/media/music.mp4", "-ar", str(SR), "-ac", "2",
                     OUT / "music.wav"], check=True)
-    music = read_wav(OUT / "music.wav")
+    music = enhance_music(OUT / "music.wav", OUT / "music_fixed.wav")
     m = np.zeros((N, 2))
     n = min(len(music), N)
     m[:n] = music[:n]
     # fin: la música respira tras el golpe y se va con el logo
     t = np.arange(N) / SR
-    f0, f1 = 24.6, TOTAL
+    f0, f1 = EDL["close"]["white"] - 0.03, EDL["close"]["white"]
     g = np.where(t < f0, 1.0, np.where(t < f1, np.cos(np.pi / 2 * np.clip((t - f0) / (f1 - f0), 0, 1)), 0.0))
     m *= g[:, None]
     sfx = build_sfx()
@@ -221,8 +290,8 @@ if __name__ == "__main__":
     mix = 0.80 * m + 0.62 * sfx
     mix = mix[: int(TOTAL * SR)]
     # cola corta para no cortar en seco el último sample
-    fade = int(0.04 * SR)
-    mix[-fade:] *= np.linspace(1, 0, fade)[:, None]
+    fade = int(0.5 * SR)
+    mix[-fade:] *= (np.linspace(1, 0, fade) ** 2)[:, None]
     write_wav(OUT / "sfx.wav", np.clip(sfx[: int(TOTAL * SR)] * 0.6, -1, 1))
     write_wav(OUT / "mix_raw.wav", mix / max(1.0, np.abs(mix).max() * 1.05))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", OUT / "mix_raw.wav",
