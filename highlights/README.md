@@ -1,4 +1,4 @@
-# Highlights SOMOS (4K vertical, 27 s)
+# Highlights SOMOS (4K vertical, 29.8 s)
 
 Pasos para regenerar el video:
 
@@ -14,6 +14,11 @@ python3 scripts/encode.py    # renders/somos-highlights-4k.mp4
 - Intro: cada letra se enciende con luz propia (chispazo on-off-on, halo y pulso detrás; el relleno
   siempre es rosa plano) en el redoble (0.186, 0.627, 1.091, 1.556, 1.997 s), luz total a blanco en
   2.438 s y zoom a través de la O hacia el footage.
-- Cierre: la canción termina en su silencio (22.58 s); logo rosa sobre blanco con percusión propia:
-  golpe (22.709), ta-ta (23.315, 23.618) y golpe final con sacudida (23.92), cola hasta 27 s.
+- Textos de contexto (`texts` en edl.json): "Reunión vecinal · Colonia Popotla", "Escuchando a nuestros
+  vecinos y vecinas", "Compartiendo nuestras ideas", "Una nueva alternativa". Fira Sans Condensed
+  (sustituto libre de Bernino Narrow) y Hind Siliguri (secundaria del manual), licencia OFL en `assets/fonts`.
+- Cierre (`close` en edl.json): "Porque juntos SOMOS" (22.709–24.5 s) → "SOMOS Miguel Hidalgo" con la
+  proporción del logotipo local del manual (24.526 s) → SOMOS solo con el golpe final (26.343 s) hasta el fin.
+  La música sigue bajo las tarjetas, se cierra con un filtro y se disuelve en eco; percusión en SOMOS,
+  Miguel Hidalgo, ta-ta (25.738, 26.04) y golpe final.
 - Canción reparada: canales realineados (desfase de 10 muestras), graves en mono, EQ y compresión suave.

@@ -86,6 +86,7 @@ def reverb(x, decay=0.45, length=1.6, wet=0.25, tone=5000, seed=7):
     for c in range(2):
         X = np.fft.rfft(x[:, c], n)
         out[:, c] = np.fft.irfft(X * np.fft.rfft(irs[c], n), n)
+        out[:, c] = fft_band(out[:, c], lo=150)  # la sala no retumba en graves
     dry = np.zeros((n, 2))
     dry[: len(x)] = x
     return dry + wet * out
@@ -206,18 +207,26 @@ def build_sfx():
         if s.get("punch"):
             t = t_axis(0.3)
             place(sfx, onepole_lp(noise(0.3), 700) * np.exp(-t / 0.03) * 0.6, s["punch"][0], 1.0)
-    # 5) tensión hacia el silencio y golpe final
+    # 5) textos de contexto: un roce suave al entrar
+    for blk in EDL.get("texts", []):
+        place(sfx, pan(swish(0.22, 0.14), -0.3), blk["t0"] - 0.05, 1.0)
+    # 6) tensión hacia el silencio de la canción
     r0 = 20.062
     rz = riser(C["white"] - r0)
     rz[-int(0.01 * SR):] *= np.linspace(1, 0, int(0.01 * SR))
-    place(sfx, pan(rz, 0), r0, 0.9)
-    h1, h2, h3, h4 = C["hits"]
-    place(sfx, reverb(wide(drum, f_hi=120, f_lo=50, tau=0.42, sub=True, snare=0.45), decay=0.9, wet=0.3), h1, 1.0)
-    place(sfx, reverb(wide(drum, f_hi=165, f_lo=86, tau=0.2, sub=False, snare=0.3, d=1.2), decay=0.7, wet=0.28), h2, 0.75)
-    place(sfx, reverb(wide(drum, f_hi=150, f_lo=76, tau=0.22, sub=False, snare=0.3, d=1.2), decay=0.7, wet=0.28), h3, 0.8)
+    place(sfx, pan(rz, 0), r0, 0.75)
+    # 7) cierre: "Porque juntos SOMOS" -> "Miguel Hidalgo" -> ta-ta -> SOMOS
+    place(sfx, pan(swish(0.18, 0.12), -0.2), C["porque"] - 0.04, 1.0)
+    place(sfx, pan(swish(0.18, 0.12), 0.2), C["juntos"] - 0.04, 1.0)
+    place(sfx, reverb(wide(drum, f_hi=120, f_lo=54, tau=0.35, sub=True, snare=0.3, d=2.0), decay=0.9, wet=0.3), C["somos1"], 0.8)
+    place(sfx, reverb(whoosh(0.16, 300, 3800, 2.0, 0.15, 0.4), decay=0.4, wet=0.25), C["mh"] - 0.16, 1.0)
+    place(sfx, reverb(wide(drum, f_hi=140, f_lo=64, tau=0.28, sub=True, snare=0.35, d=1.6), decay=0.9, wet=0.3), C["mh"], 0.8)
+    place(sfx, reverb(wide(drum, f_hi=165, f_lo=86, tau=0.2, sub=False, snare=0.3, d=1.2), decay=0.7, wet=0.28), C["ta"][0], 0.75)
+    place(sfx, reverb(wide(drum, f_hi=150, f_lo=76, tau=0.22, sub=False, snare=0.3, d=1.2), decay=0.7, wet=0.28), C["ta"][1], 0.8)
+    place(sfx, reverb(whoosh(0.2, 250, 3000, 2.2, 0.1, 0.35), decay=0.4, wet=0.2), C["final"] - 0.2, 1.0)
     fin = wide(drum, f_hi=125, f_lo=46, tau=0.6, sub=True, snare=0.55, d=3.2)
     fin[: len(crash_dark())] += pan(crash_dark(), 0)
-    place(sfx, reverb(fin, decay=1.3, length=3.0, wet=0.36, tone=3500), h4, 1.1)
+    place(sfx, reverb(fin, decay=1.3, length=3.0, wet=0.36, tone=3500), C["final"], 1.1)
     return sfx
 
 
@@ -280,11 +289,26 @@ if __name__ == "__main__":
     m = np.zeros((N, 2))
     n = min(len(music), N)
     m[:n] = music[:n]
-    # fin: la música respira tras el golpe y se va con el logo
+    # fin: la música sigue bajo las tarjetas y se disuelve (filtro que se cierra + eco) al caer el golpe final
     t = np.arange(N) / SR
-    f0, f1 = EDL["close"]["white"] - 0.03, EDL["close"]["white"]
-    g = np.where(t < f0, 1.0, np.where(t < f1, np.cos(np.pi / 2 * np.clip((t - f0) / (f1 - f0), 0, 1)), 0.0))
+    C = EDL["close"]
+    f0, f1 = C["mh"] + 0.1, C["final"] + 0.2
+    u = np.clip((t - f0) / (f1 - f0), 0, 1)
+    g = np.cos(np.pi / 2 * u) ** 1.3
     m *= g[:, None]
+    i0, i1 = int(f0 * SR), int(min(f1 + 0.3, TOTAL) * SR)
+    fc = 16000 * (450 / 16000) ** (u[i0:i1] ** 1.4)
+    for ch in range(2):
+        m[i0:i1, ch] = onepole_lp(m[i0:i1, ch], fc)
+        m[i0:i1, ch] = onepole_lp(m[i0:i1, ch], fc * 1.3)
+    m[i1:] = 0
+    # eco que se queda sonando: la cola de la música se manda a una sala larga
+    j0 = int((C["mh"] - 0.4) * SR)
+    seg = m[j0:i1] * (np.linspace(0, 1, i1 - j0) ** 2)[:, None]
+    wet = reverb(seg, decay=1.5, length=4.0, wet=1.0, tone=3000, seed=21)
+    wet[: len(seg)] -= seg
+    n2 = min(len(wet), N - j0)
+    m[j0:j0 + n2] += 0.55 * wet[:n2]
     sfx = build_sfx()
     sfx[t >= TOTAL + 0.0] *= 0  # el video termina aquí
     mix = 0.80 * m + 0.62 * sfx

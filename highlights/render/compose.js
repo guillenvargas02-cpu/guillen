@@ -372,36 +372,169 @@
     ctx.drawImage(ov, 0, 0);
   }
 
-  // ---------- cierre ----------
+  // ---------- textos de contexto (sobre el footage) ----------
+  const TX = { x: 170, maxW: 1820, bottom: 2840 };
+  function fontFor(L) {
+    if (L.kind === 'tag') return `700 ${L.size}px Hind`;
+    return `800 ${L.size}px FiraC`;
+  }
+  function fitLine(L) {
+    ctx.save();
+    let size = L.size;
+    ctx.font = fontFor({ ...L, size });
+    let w = ctx.measureText(L.text).width;
+    const limit = TX.maxW - (L.kind === 'plain' ? 0 : 80);
+    if (w > limit) { size = Math.floor(size * limit / w); ctx.font = fontFor({ ...L, size }); w = ctx.measureText(L.text).width; }
+    ctx.restore();
+    return { ...L, size, w };
+  }
+  function pinPath(c, x, y, h) {
+    // marcador de ubicación simple
+    const r = h * 0.32;
+    c.beginPath();
+    c.arc(x, y - h + r, r, Math.PI * 0.82, Math.PI * 2.18);
+    c.lineTo(x, y);
+    c.closePath();
+    c.moveTo(x + r * 0.42, y - h + r);
+    c.arc(x, y - h + r, r * 0.42, 0, Math.PI * 2, true);
+  }
+
+  function drawTextBlock(b, t) {
+    if (t < b.t0 - 0.5 / FPS || t > b.t1 + 0.6) return;
+    const lines = b.lines.map(fitLine);
+    // degradado inferior para legibilidad
+    const sa = clamp((t - b.t0) / 0.3) * (1 - clamp((t - b.t1 - 0.1) / 0.4));
+    if (sa > 0) {
+      const g = ctx.createLinearGradient(0, 1650, 0, H);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.55, `rgba(0,0,0,${0.42 * sa})`);
+      g.addColorStop(1, `rgba(0,0,0,${0.62 * sa})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 1650, W, H - 1650);
+    }
+    // apilar de abajo hacia arriba
+    const geo = [];
+    let y = TX.bottom;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const L = lines[i];
+      const asc = L.size * (L.kind === 'tag' ? 0.72 : 0.74), desc = L.size * (L.kind === 'tag' ? 0.22 : 0.2);
+      const padY = L.kind === 'box' ? L.size * 0.13 : L.kind === 'tag' ? L.size * 0.42 : 0;
+      const base = y - desc - padY;
+      geo[i] = { L, base, top: base - asc - padY, bot: base + desc + padY };
+      y = geo[i].top - (L.kind === 'plain' ? L.size * 0.07 : L.size * 0.1) - (i > 0 && lines[i - 1].kind === 'tag' ? 26 : 0);
+    }
+    geo.forEach((G, i) => {
+      const L = G.L;
+      const ti = b.t0 + i * (b.stagger ?? 0.12);
+      const to = b.t1 + i * 0.05;
+      if (t < ti - 0.5 / FPS) return;
+      const eIn = easeOutExpo(clamp((t - ti) / 0.5));
+      const eOut = easeInCubic(clamp((t - to) / 0.28));
+      if (eOut >= 1) return;
+      const lh = G.bot - G.top;
+      const padX = L.kind === 'tag' ? L.size * 0.55 : L.kind === 'box' ? L.size * 0.2 : 0;
+      const pin = L.kind === 'tag' ? L.size * 0.9 : 0;
+      const bw = L.w + padX * 2 + pin;
+      const x0 = TX.x;
+      ctx.save();
+      // caja rosa: se barre de izquierda a derecha y sale hacia la derecha
+      if (L.kind !== 'plain') {
+        const ew = easeOutExpo(clamp((t - (ti - 0.05)) / 0.4));
+        const bx = x0 + bw * eOut, bwid = bw * ew * (1 - eOut);
+        ctx.fillStyle = PINK;
+        ctx.beginPath();
+        if (L.kind === 'tag') ctx.roundRect(bx, G.top, bwid, lh, lh / 2); else ctx.rect(bx, G.top, bwid, lh);
+        ctx.fill();
+      }
+      // texto: sube desde una máscara
+      ctx.beginPath(); ctx.rect(0, G.top - 6, W, lh + 12); ctx.clip();
+      const dy = (1 - eIn) * lh * 1.05 - eOut * lh * 1.05;
+      ctx.translate(0, dy);
+      ctx.fillStyle = '#ffffff';
+      if (L.kind === 'plain') { ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 6; }
+      if (L.kind === 'tag') {
+        ctx.fillStyle = '#ffffff';
+        pinPath(ctx, x0 + padX + pin * 0.32, G.base + L.size * 0.08, L.size * 0.86);
+        ctx.fill('evenodd');
+        ctx.font = fontFor(L);
+        if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(L.size * 0.08)}px`;
+        ctx.fillText(L.text, x0 + padX + pin, G.base);
+      } else {
+        ctx.font = fontFor(L);
+        ctx.fillText(L.text, x0 + padX, G.base);
+      }
+      ctx.restore();
+    });
+  }
+
+  // ---------- cierre: "Porque juntos SOMOS" -> "SOMOS Miguel Hidalgo" -> SOMOS ----------
+  // El logo SOMOS entra una sola vez y se queda hasta el final; las frases entran y salen a su alrededor.
+  const easeInOutCubic = u => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+
+  // texto que entra subiendo desde una máscara y sale (dirOut: -1 hacia arriba, 1 hacia abajo)
+  function maskedText(c, text, x, base, size, tIn, tOut, dirOut, t) {
+    if (t < tIn - 0.5 / FPS) return;
+    const eIn = easeOutExpo(clamp((t - tIn) / 0.5));
+    const eOut = tOut == null ? 0 : easeInCubic(clamp((t - tOut) / 0.26));
+    if (eOut >= 1) return;
+    c.save();
+    c.beginPath(); c.rect(0, base - size * 1.02, W, size * 1.34); c.clip();
+    c.fillText(text, x, base + (1 - eIn) * size * 1.2 + dirOut * eOut * size * 1.25);
+    c.restore();
+  }
+
   function drawClose(t) {
     const C = EDL.close;
-    const [h1, h2, h3, h4] = C.hits;
     paperFill(ctx);
-    if (t < h1 - 0.5 / FPS) return;
-    const d = Math.max(0, t - h1);
-    // golpe 1: el logo entra grande y se asienta
-    let s = 1 + 0.12 * (1 - easeOutExpo(clamp(d / 0.5)));
-    // golpes 2 y 3: empujes cortos
-    for (const h of [h2, h3]) if (t >= h - 0.5 / FPS) s += 0.028 * Math.exp(-Math.max(0, t - h) / 0.07);
-    // golpe final: empuje fuerte + sacudida seca
-    let sx = 0, sy = 0;
-    if (t >= h4 - 0.5 / FPS) {
-      const e = Math.max(0, t - h4);
-      s += 0.07 * Math.exp(-e / 0.09);
+    if (t < C.porque - 0.5 / FPS) return;
+    const LH = LOGO.h * LS;
+    // bloque "SOMOS + Miguel Hidalgo" (logotipo local): el logo sube un poco para centrar el conjunto
+    const up = 150;
+    const m1 = easeInOutCubic(clamp((t - (C.mh - 0.05)) / 0.5));
+    const m2 = easeInOutCubic(clamp((t - (C.final - 0.26)) / 0.26));
+    const cy = H / 2 - up * m1 * (1 - m2);
+    // escala del logo: llegada, empujes del ta-ta y golpe final
+    let sc = 1, sx = 0, sy = 0;
+    if (t >= C.somos1 - 0.5 / FPS) sc += 0.1 * (1 - easeOutExpo(clamp((t - C.somos1) / 0.45)));
+    for (const h of C.ta) if (t >= h - 0.5 / FPS) sc += 0.03 * Math.exp(-Math.max(0, t - h) / 0.07);
+    if (t >= C.final - 0.5 / FPS) {
+      const e = Math.max(0, t - C.final);
+      sc += 0.12 * (1 - easeOutExpo(clamp(e / 0.5)));
+      sc *= 1 + 0.02 * clamp(e / (EDL.total - C.final));
       const A = 26 * Math.exp(-e / 0.07);
       sx = A * Math.sin(e * 95); sy = A * 0.6 * Math.cos(e * 120);
     }
-    // después del final, acercamiento casi imperceptible
-    s *= 1 + 0.018 * clamp((t - h4) / (EDL.total - h4));
     ctx.save();
     ctx.translate(sx, sy);
-    drawWhiteLogo(ctx, t, s);
+    ctx.fillStyle = PINK;
+    // "Porque juntos" (itálica rosa) sobre el logo; sale hacia arriba cuando entra "Miguel Hidalgo"
+    {
+      const size = 200;
+      ctx.font = `600 italic ${size}px FiraC`;
+      const w1 = ctx.measureText('Porque ').width, w2 = ctx.measureText('juntos').width;
+      const x = (W - (w1 + w2)) / 2, base = cy - LH / 2 - 190;
+      maskedText(ctx, 'Porque', x, base, size, C.porque, C.mh - 0.14, -1, t);
+      maskedText(ctx, 'juntos', x + w1, base, size, C.juntos, C.mh - 0.10, -1, t);
+    }
+    // SOMOS: se queda hasta el final
+    if (t >= C.somos1 - 0.5 / FPS) drawWhiteLogo(ctx, t, sc, W / 2, cy);
+    // "Miguel Hidalgo": en el manual Bernino Narrow Extrabold (aquí Fira Sans Condensed), rosa cívico,
+    // altura x = 0.38 del logo y separación de 1.5 veces la altura x (pág. 59)
+    {
+      const xh = 0.38 * LH, size = Math.round(xh / 0.527);
+      ctx.font = `800 ${size}px FiraC`;
+      ctx.textAlign = 'center';
+      const base = cy + LH / 2 + 1.5 * xh + xh;
+      maskedText(ctx, 'Miguel Hidalgo', W / 2, base, size, C.mh, C.final - 0.24, 1, t);
+      ctx.textAlign = 'left';
+    }
     ctx.restore();
   }
 
   // ---------- cuadro ----------
-  window.init = (edl, logo) => {
+  window.init = async (edl, logo) => {
     EDL = edl; LOGO = logo; W = edl.width; H = edl.height; FPS = edl.fps;
+    await Promise.all(['800 100px FiraC', '700 100px FiraC', '500 100px FiraC', 'italic 800 100px FiraC',
+      'italic 600 100px FiraC', '700 100px Hind', '500 100px Hind', '400 100px Hind'].map(f => document.fonts.load(f)));
     setupLogo();
     buildTextures();
     buildLetterLight();
@@ -447,6 +580,7 @@
         if (a > 0) { ctx.save(); ctx.globalAlpha = a * a; paperFill(ctx); ctx.restore(); }
       }
     }
+    for (const b of EDL.texts || []) drawTextBlock(b, t);
     if (t < I.zoomEnd) drawZoomOverlay(t);
     return true;
   };

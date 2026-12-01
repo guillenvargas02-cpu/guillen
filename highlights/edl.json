@@ -2,7 +2,7 @@
   "fps": 30,
   "width": 2160,
   "height": 3840,
-  "total": 27.0,
+  "total": 29.8,
   "intro": {
     "letters": [
       0.186,
@@ -17,13 +17,15 @@
   },
   "close": {
     "white": 22.58,
-    "hit": 22.709,
-    "hits": [
-      22.709,
-      23.315,
-      23.618,
-      23.92
-    ]
+    "porque": 22.709,
+    "juntos": 23.012,
+    "somos1": 23.315,
+    "mh": 24.526,
+    "ta": [
+      25.738,
+      26.04
+    ],
+    "final": 26.343
   },
   "shots": [
     {
@@ -335,6 +337,83 @@
       ],
       "ease": "in",
       "toWhite": 0.14
+    }
+  ],
+  "texts": [
+    {
+      "t0": 3.506,
+      "t1": 5.62,
+      "lines": [
+        {
+          "kind": "tag",
+          "text": "REUNI\u00d3N VECINAL",
+          "size": 92
+        },
+        {
+          "kind": "plain",
+          "text": "Colonia",
+          "size": 300
+        },
+        {
+          "kind": "box",
+          "text": "Popotla",
+          "size": 300
+        }
+      ]
+    },
+    {
+      "t0": 7.129,
+      "t1": 9.18,
+      "lines": [
+        {
+          "kind": "plain",
+          "text": "Escuchando a",
+          "size": 245
+        },
+        {
+          "kind": "plain",
+          "text": "nuestros vecinos",
+          "size": 245
+        },
+        {
+          "kind": "box",
+          "text": "y vecinas",
+          "size": 245
+        }
+      ]
+    },
+    {
+      "t0": 13.677,
+      "t1": 15.6,
+      "lines": [
+        {
+          "kind": "plain",
+          "text": "Compartiendo",
+          "size": 275
+        },
+        {
+          "kind": "box",
+          "text": "nuestras ideas",
+          "size": 275
+        }
+      ]
+    },
+    {
+      "t0": 18.53,
+      "t1": 19.86,
+      "stagger": 0.1,
+      "lines": [
+        {
+          "kind": "plain",
+          "text": "Una nueva",
+          "size": 300
+        },
+        {
+          "kind": "box",
+          "text": "alternativa",
+          "size": 300
+        }
+      ]
     }
   ]
 }
