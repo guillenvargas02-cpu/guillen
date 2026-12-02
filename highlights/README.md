@@ -19,6 +19,8 @@ python3 scripts/encode.py    # renders/somos-highlights-4k.mp4
   (sustituto libre de Bernino Narrow) y Hind Siliguri (secundaria del manual), licencia OFL en `assets/fonts`.
 - Cierre (`close` en edl.json): "Porque juntos SOMOS" (23.0–24.5 s, tras una disolución luminosa a blanco con destello en el golpe de 22.709 s) → "SOMOS Miguel Hidalgo" con la
   proporción del logotipo local del manual (24.526 s) → SOMOS solo con el golpe final (26.343 s) hasta el fin.
+  Tras el golpe final, SOMOS sube y aparecen las redes de Eduardo (Instagram, X, TikTok, Facebook;
+  íconos en `assets/brand/social`, usuarios en `close.socials`).
   La música sigue bajo las tarjetas, se cierra con un filtro y se disuelve en eco; percusión en SOMOS,
   Miguel Hidalgo, ta-ta (25.738, 26.04) y golpe final.
 - Canción reparada: canales realineados (desfase de 10 muestras), graves en mono, EQ y compresión suave.

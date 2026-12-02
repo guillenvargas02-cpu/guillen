@@ -224,6 +224,11 @@ def build_sfx():
     place(sfx, reverb(wide(drum, f_hi=165, f_lo=86, tau=0.2, sub=False, snare=0.3, d=1.2), decay=0.7, wet=0.28), C["ta"][0], 0.75)
     place(sfx, reverb(wide(drum, f_hi=150, f_lo=76, tau=0.22, sub=False, snare=0.3, d=1.2), decay=0.7, wet=0.28), C["ta"][1], 0.8)
     place(sfx, reverb(whoosh(0.2, 250, 3000, 2.2, 0.1, 0.35), decay=0.4, wet=0.2), C["final"] - 0.2, 1.0)
+    # redes sociales: golpe seco y corto por cada una (madera/tom agudo, sin brillos)
+    for k, it in enumerate(C.get("socials", [])):
+        tk = t_axis(0.25)
+        tock = np.sin(2 * np.pi * (520 + 40 * k) * tk) * np.exp(-tk / 0.025) * 0.35 + onepole_lp(noise(0.25), 1800) * np.exp(-tk / 0.008) * 0.3
+        place(sfx, reverb(pan(tock, -0.3 + 0.2 * k), decay=0.35, wet=0.2), it["t"], 0.55)
     fin = wide(drum, f_hi=125, f_lo=46, tau=0.6, sub=True, snare=0.55, d=3.2)
     fin[: len(crash_dark())] += pan(crash_dark(), 0)
     place(sfx, reverb(fin, decay=1.3, length=3.0, wet=0.36, tone=3500), C["final"], 1.1)

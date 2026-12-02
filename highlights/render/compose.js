@@ -497,7 +497,9 @@
     const up = 150;
     const m1 = easeInOutCubic(clamp((t - (C.mh - 0.05)) / 0.5));
     const m2 = easeInOutCubic(clamp((t - (C.final - 0.26)) / 0.26));
-    const cy = H / 2 - up * m1 * (1 - m2);
+    const S = C.socials || [];
+    const lift = S.length ? 300 * easeInOutCubic(clamp((t - (S[0].t - 0.42)) / 0.55)) : 0;
+    const cy = H / 2 - up * m1 * (1 - m2) - lift;
     // escala del logo: llegada, empujes del ta-ta y golpe final
     let sc = 1, sx = 0, sy = 0;
     if (t >= C.somos1 - 0.5 / FPS) sc += 0.1 * (1 - easeOutExpo(clamp((t - C.somos1) / 0.45)));
@@ -534,6 +536,40 @@
       ctx.textAlign = 'left';
     }
     ctx.restore();
+    if (S.length && t >= S[0].t - 0.5 / FPS) drawSocials(t, cy + LH / 2 + 230);
+  }
+
+  // redes sociales de la cortinilla final: aparecen una por una (ícono + usuario), bloque centrado
+  function drawSocials(t, top) {
+    const S = EDL.close.socials;
+    const icon = 132, gap = 44, rowH = 178, size = 96;
+    ctx.save();
+    ctx.font = `600 ${size}px Hind`;
+    const tw = Math.max(...S.map(it => ctx.measureText(it.handle).width));
+    const x0 = (W - (icon + gap + tw)) / 2;
+    S.forEach((it, i) => {
+      const d = t - it.t;
+      if (d < -0.5 / FPS) return;
+      const y = top + i * rowH;
+      const e = easeOutExpo(clamp(d / 0.45));
+      // ícono: crece desde el centro con un leve rebote
+      const u = clamp(d / 0.32);
+      const k = u < 1 ? 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2) : 1;
+      const sc = clamp(k, 0, 1.2);
+      ctx.save();
+      ctx.globalAlpha = clamp(d / 0.08);
+      ctx.translate(x0 + icon / 2, y + icon / 2); ctx.scale(sc, sc);
+      ctx.drawImage(tex.social[it.icon], -icon / 2, -icon / 2, icon, icon);
+      ctx.restore();
+      // usuario: entra desde la izquierda dentro de una máscara
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0 + icon + gap * 0.6, y - 20, tw + 200, icon + 40); ctx.clip();
+      ctx.fillStyle = '#1a1a1a';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(it.handle, x0 + icon + gap - (1 - e) * 180, y + icon / 2 + size * 0.06);
+      ctx.restore();
+    });
+    ctx.restore();
   }
 
   // ---------- cuadro ----------
@@ -544,6 +580,8 @@
     setupLogo();
     buildTextures();
     buildLetterLight();
+    tex.social = {};
+    for (const it of EDL.close.socials || []) tex.social[it.icon] = await img(`../assets/brand/social/${it.icon}.png`);
     return true;
   };
 

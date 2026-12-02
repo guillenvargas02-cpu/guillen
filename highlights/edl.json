@@ -25,7 +25,29 @@
       25.738,
       26.04
     ],
-    "final": 26.343
+    "final": 26.343,
+    "socials": [
+      {
+        "t": 26.95,
+        "icon": "instagram",
+        "handle": "@eduardocontro"
+      },
+      {
+        "t": 27.22,
+        "icon": "x",
+        "handle": "@EduardoContro"
+      },
+      {
+        "t": 27.49,
+        "icon": "tiktok",
+        "handle": "@eduardocontro"
+      },
+      {
+        "t": 27.76,
+        "icon": "facebook",
+        "handle": "@EduardoContro"
+      }
+    ]
   },
   "shots": [
     {
