@@ -326,4 +326,8 @@ if __name__ == "__main__":
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", OUT / "mix_raw.wav",
                     "-af", "loudnorm=I=-14:TP=-1.0:LRA=11,alimiter=limit=0.89:level=false", "-ar", str(SR),
                     OUT / "mix.wav"], check=True)
+    # versión sin música: solo diseño sonoro, con la misma ganancia que tiene dentro de la mezcla completa
+    sfx_only = 0.62 * sfx[: int(TOTAL * SR)]
+    sfx_only[-fade:] *= (np.linspace(1, 0, fade) ** 2)[:, None]
+    write_wav(OUT / "sfx_only_raw.wav", sfx_only / max(1.0, np.abs(mix).max() * 1.05))
     print("ok", OUT / "mix.wav")

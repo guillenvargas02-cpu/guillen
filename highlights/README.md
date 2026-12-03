@@ -7,6 +7,9 @@ python3 scripts/prep.py      # limpieza, color, 30 fps y escalado 4K del materia
 python3 scripts/audio.py     # efectos sintetizados + música, -14 LUFS
 node render/render.mjs --workers 4   # 792 cuadros 2160x3840 con Chromium
 python3 scripts/encode.py    # renders/somos-highlights-4k.mp4
+# versión sin música (solo efectos, mismo video):
+ffmpeg -i build/audio/sfx_only_raw.wav -af "volume=4.3dB,aresample=192000,alimiter=limit=0.84:level=false:attack=1:release=60,aresample=48000" build/audio/sfx_only.wav
+ffmpeg -i renders/somos-highlights-4k.mp4 -i build/audio/sfx_only.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 320k -t 29.8 -movflags +faststart renders/somos-highlights-4k-sin-musica.mp4
 ```
 
 - `edl.json`: cortes sincronizados con la música (intro 0–3.34 s, montaje, cierre en el golpe de 22.709 s).
