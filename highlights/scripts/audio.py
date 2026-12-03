@@ -211,10 +211,10 @@ def build_sfx():
     for blk in EDL.get("texts", []):
         place(sfx, pan(swish(0.22, 0.14), -0.3), blk["t0"] - 0.05, 1.0)
     # 6) tensión hacia el silencio de la canción
-    r0 = 20.062
-    rz = riser(C["white"] - r0)
+    r0, r1 = EDL.get("build", [20.062, C["white"]])
+    rz = riser(r1 - r0)
     rz[-int(0.18 * SR):] *= np.linspace(1, 0, int(0.18 * SR)) ** 2
-    place(sfx, pan(rz, 0), r0, 0.75)
+    place(sfx, pan(rz, 0), r0, 0.5 if EDL.get("music") == "score" else 0.75)
     # 7) cierre: "Porque juntos SOMOS" -> "Miguel Hidalgo" -> ta-ta -> SOMOS
     place(sfx, pan(swish(0.18, 0.12), -0.2), C["porque"] - 0.04, 1.0)
     place(sfx, pan(swish(0.18, 0.12), 0.2), C["juntos"] - 0.04, 1.0)
@@ -288,35 +288,41 @@ def write_wav(p, x):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", ROOT / "assets/media/music.mp4", "-ar", str(SR), "-ac", "2",
-                    OUT / "music.wav"], check=True)
-    music = enhance_music(OUT / "music.wav", OUT / "music_fixed.wav")
-    m = np.zeros((N, 2))
-    n = min(len(music), N)
-    m[:n] = music[:n]
-    # fin: la música sigue bajo las tarjetas y se disuelve (filtro que se cierra + eco) al caer el golpe final
     t = np.arange(N) / SR
     C = EDL["close"]
-    f0, f1 = C["mh"] + 0.1, C["final"] + 0.2
-    u = np.clip((t - f0) / (f1 - f0), 0, 1)
-    g = np.cos(np.pi / 2 * u) ** 1.3
-    m *= g[:, None]
-    i0, i1 = int(f0 * SR), int(min(f1 + 0.3, TOTAL) * SR)
-    fc = 16000 * (450 / 16000) ** (u[i0:i1] ** 1.4)
-    for ch in range(2):
-        m[i0:i1, ch] = onepole_lp(m[i0:i1, ch], fc)
-        m[i0:i1, ch] = onepole_lp(m[i0:i1, ch], fc * 1.3)
-    m[i1:] = 0
-    # eco que se queda sonando: la cola de la música se manda a una sala larga
-    j0 = int((C["mh"] - 0.4) * SR)
-    seg = m[j0:i1] * (np.linspace(0, 1, i1 - j0) ** 2)[:, None]
-    wet = reverb(seg, decay=1.5, length=4.0, wet=1.0, tone=3000, seed=21)
-    wet[: len(seg)] -= seg
-    n2 = min(len(wet), N - j0)
-    m[j0:j0 + n2] += 0.55 * wet[:n2]
+    m = np.zeros((N, 2))
+    if EDL.get("music") == "score":
+        # pista original compuesta a la medida (scripts/score.py): ya trae su final, no se toca
+        music = read_wav(OUT / "score.wav")
+        n = min(len(music), N)
+        m[:n] = music[:n]
+    else:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", ROOT / "assets/media/music.mp4", "-ar", str(SR),
+                        "-ac", "2", OUT / "music.wav"], check=True)
+        music = enhance_music(OUT / "music.wav", OUT / "music_fixed.wav")
+        n = min(len(music), N)
+        m[:n] = music[:n]
+        # fin: la música sigue bajo las tarjetas y se disuelve (filtro que se cierra + eco) al caer el golpe final
+        f0, f1 = C["mh"] + 0.1, C["final"] + 0.2
+        u = np.clip((t - f0) / (f1 - f0), 0, 1)
+        g = np.cos(np.pi / 2 * u) ** 1.3
+        m *= g[:, None]
+        i0, i1 = int(f0 * SR), int(min(f1 + 0.3, TOTAL) * SR)
+        fc = 16000 * (450 / 16000) ** (u[i0:i1] ** 1.4)
+        for ch in range(2):
+            m[i0:i1, ch] = onepole_lp(m[i0:i1, ch], fc)
+            m[i0:i1, ch] = onepole_lp(m[i0:i1, ch], fc * 1.3)
+        m[i1:] = 0
+        j0 = int((C["mh"] - 0.4) * SR)
+        seg = m[j0:i1] * (np.linspace(0, 1, i1 - j0) ** 2)[:, None]
+        wet = reverb(seg, decay=1.5, length=4.0, wet=1.0, tone=3000, seed=21)
+        wet[: len(seg)] -= seg
+        n2 = min(len(wet), N - j0)
+        m[j0:j0 + n2] += 0.55 * wet[:n2]
     sfx = build_sfx()
     sfx[t >= TOTAL + 0.0] *= 0  # el video termina aquí
-    mix = 0.80 * m + 0.62 * sfx
+    gs = 0.5 if EDL.get("music") == "score" else 0.62
+    mix = 0.80 * m + gs * sfx
     mix = mix[: int(TOTAL * SR)]
     # cola corta para no cortar en seco el último sample
     fade = int(0.5 * SR)
@@ -327,7 +333,7 @@ if __name__ == "__main__":
                     "-af", "loudnorm=I=-14:TP=-1.0:LRA=11,alimiter=limit=0.89:level=false", "-ar", str(SR),
                     OUT / "mix.wav"], check=True)
     # versión sin música: solo diseño sonoro, con la misma ganancia que tiene dentro de la mezcla completa
-    sfx_only = 0.62 * sfx[: int(TOTAL * SR)]
+    sfx_only = gs * sfx[: int(TOTAL * SR)]
     sfx_only[-fade:] *= (np.linspace(1, 0, fade) ** 2)[:, None]
     write_wav(OUT / "sfx_only_raw.wav", sfx_only / max(1.0, np.abs(mix).max() * 1.05))
     print("ok", OUT / "mix.wav")

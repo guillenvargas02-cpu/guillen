@@ -1,9 +1,11 @@
-# Highlights SOMOS (4K vertical, 29.8 s)
+# Highlights SOMOS (4K vertical, 30 s)
 
 Pasos para regenerar el video:
 
 ```bash
+# requisitos de la música original: apt-get install fluidsynth fluid-soundfont-gm ; pip install mido
 python3 scripts/prep.py      # limpieza, color, 30 fps y escalado 4K del material
+python3 scripts/score.py     # pista original instrumental (100 BPM), build/audio/score.wav
 python3 scripts/audio.py     # efectos sintetizados + música, -14 LUFS
 node render/render.mjs --workers 4   # 792 cuadros 2160x3840 con Chromium
 python3 scripts/encode.py    # renders/somos-highlights-4k.mp4
@@ -27,3 +29,11 @@ ffmpeg -i renders/somos-highlights-4k.mp4 -i build/audio/sfx_only.wav -map 0:v -
   La música sigue bajo las tarjetas, se cierra con un filtro y se disuelve en eco; percusión en SOMOS,
   Miguel Hidalgo, ta-ta (25.738, 26.04) y golpe final.
 - Canción reparada: canales realineados (desfase de 10 muestras), graves en mono, EQ y compresión suave.
+
+## Música
+
+Pista original instrumental, compuesta para este video (`scripts/score.py`): libre de derechos, sin voz.
+100 BPM, progresión La m – Fa – Do – Sol que resuelve en Do mayor; los cortes de `edl.json` están en la
+rejilla de semicorcheas (0.15 s). Cuerdas, piano, metales, coros y timbal: banco FluidR3 GM (licencia MIT)
+con FluidSynth; batería y bajo 808 sintetizados. Para volver a la canción anterior: `"music"` distinto de
+`"score"` en edl.json (sus tiempos de corte eran otros).

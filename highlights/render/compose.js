@@ -409,7 +409,7 @@
     if (t < b.t0 - 0.5 / FPS || t > b.t1 + 0.6) return;
     const lines = b.lines.map(fitLine);
     // degradado inferior para legibilidad
-    const sa = clamp((t - b.t0) / 0.3) * (1 - clamp((t - b.t1 - 0.1) / 0.4));
+    const sa = clamp((t - b.t0) / 0.3) * (1 - clamp((t - b.t1) / 0.35));
     if (sa > 0) {
       const g = ctx.createLinearGradient(0, 1650, 0, H);
       g.addColorStop(0, 'rgba(0,0,0,0)');
