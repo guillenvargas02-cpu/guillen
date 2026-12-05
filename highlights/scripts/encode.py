@@ -15,7 +15,8 @@ subprocess.run([
     "-framerate", str(EDL["fps"]), "-i", str(ROOT / "build/out/%05d.jpg"),
     "-i", str(ROOT / "build/audio/mix.wav"),
     # grano fino de película para unificar footage y gráficos
-    "-vf", "noise=c0s=5:c0f=t+u,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+    "-vf", "noise=c0s=5:c0f=t+u,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+           "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
     "-map", "0:v", "-map", "1:a", "-t", str(EDL["total"]),
     "-c:v", "libx264", "-preset", "slow", "-crf", "15", "-profile:v", "high", "-level", "5.2",
     "-maxrate", "80M", "-bufsize", "160M", "-pix_fmt", "yuv420p",
