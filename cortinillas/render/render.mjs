@@ -10,7 +10,8 @@ const logo = JSON.parse(fs.readFileSync(path.join(root, 'assets/somos_paths.json
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => (v.startsWith('--') ? [...a, [v.slice(2), arr[i + 1]]] : a), []));
 const DUR = 3.0, FPS = 30;
 let jobs = [];
-for (let v = 1; v <= 6; v++) for (const bg of ['blanco', 'rosa']) jobs.push({ variant: v, bg });
+const [v0, v1] = (args.variants ?? '1-12').split('-').map(Number);
+for (let v = v0; v <= v1; v++) for (const bg of ['blanco', 'rosa']) jobs.push({ variant: v, bg });
 if (args.only) { const o = args.only.split(','); jobs = jobs.filter(j => o.includes(`${j.variant}-${j.bg}`)); }
 const frames = args.frames ? args.frames.split(',').map(Number) : Array.from({ length: Math.round(DUR * FPS) }, (_, i) => i);
 const outBase = path.resolve(args.out ?? path.join(root, 'build/frames'));

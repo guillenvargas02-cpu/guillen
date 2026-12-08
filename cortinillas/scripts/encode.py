@@ -4,7 +4,13 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-NAMES = {1: "encendido", 2: "trazo-neon", 3: "barrido", 4: "eco-contornos", 5: "rendija", 6: "zumbido"}
+import os
+ALL = {1: "encendido", 2: "trazo-neon", 3: "barrido", 4: "eco-contornos", 5: "rendija", 6: "zumbido",
+       7: "minimal-linea", 8: "minimal-punto", 9: "minimal-escalon", 10: "minimal-respiro",
+       11: "minimal-encuadre", 12: "minimal-cierre"}
+V0, V1 = map(int, os.environ.get("VARIANTS", "1-12").split("-"))
+NAMES = {k: v for k, v in ALL.items() if V0 <= k <= V1}
+REEL = os.environ.get("REEL", "somos-cortinillas-muestrario-1080p.mp4")
 FONT = ROOT.parent / "highlights" / "assets" / "fonts" / "HindSiliguri-Medium.ttf"
 out = ROOT / "renders"
 out.mkdir(exist_ok=True)
@@ -32,5 +38,5 @@ for k, (f, label) in enumerate(parts):
     lst.append(f"file '{p}'")
 (ROOT / "build" / "list.txt").write_text("\n".join(lst))
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", ROOT / "build/list.txt",
-                "-c", "copy", "-movflags", "+faststart", out / "somos-cortinillas-muestrario-1080p.mp4"], check=True)
+                "-c", "copy", "-movflags", "+faststart", out / REEL], check=True)
 print("muestrario ok")

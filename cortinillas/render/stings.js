@@ -222,6 +222,111 @@
     if (v > 0) mark(ctx);
   };
 
+
+  // ---------- serie minimalista (7–12) ----------
+  const isPink = () => cfg.bg === 'rosa';
+  const box = () => (isPink() ? { x: PX, y: PY, w: PW, h: PH } : { x: LX, y: LY, w: LOGO.w * S, h: LOGO.h * S });
+  const markShape = c => (isPink() ? c.fill(pillPath()) : (c.translate(LX, LY), c.scale(S, S), letters.forEach(L => c.fill(L.path))));
+  const pulse = (t, t0, rise = 0.08, tau = 0.35) => (t < t0 ? 0 : (1 - Math.exp(-(t - t0) / rise)) * Math.exp(-(t - t0) / tau));
+
+  // 7) Línea: una línea fina de luz se traza y el logotipo sube desde detrás de ella
+  V[7] = t => {
+    bg(ctx);
+    const b = box(), ly = b.y + b.h + 70, half = b.w / 2 + 90;
+    const p = easeInOutCubic(clamp((t - 0.2) / 0.45));
+    const rise = 1 - easeOutExpo(clamp((t - 0.55) / 0.6));
+    if (t >= 0.55 - 0.5 / FPS) {
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, ly - 4); ctx.clip();
+      ctx.translate(0, rise * (b.h + 110)); mark(ctx); ctx.restore();
+    }
+    const I = clamp((t - 0.18) / 0.06) * (1 - clamp((t - 1.0) / 0.4));
+    neonStroke((c, w) => { c.fillStyle = glowColor(); c.fillRect(W / 2 - half, ly - w / 2, 2 * half * p, w); }, 5, I * 0.9);
+  };
+
+  // 8) Punto: un punto de luz se abre en un destello horizontal y deja el logotipo
+  V[8] = t => {
+    bg(ctx);
+    const b = box();
+    const grow = easeOutExpo(clamp((t - 0.45) / 0.3));
+    const I = t >= 0.72 - 0.5 / FPS ? 0 : clamp((t - 0.15) / 0.3);  // la línea se convierte en el logotipo
+    neonStroke(c => {
+      c.fillStyle = glowColor();
+      const hw = 9 + (b.w / 2) * grow;
+      c.beginPath(); c.roundRect(W / 2 - hw, H / 2 - 9, 2 * hw, 18, 9); c.fill();
+    }, 1, I);
+    if (t >= 0.72 - 0.5 / FPS) {
+      drawHalo(markShape, 0.7 * pulse(t, 0.72, 0.02, 0.3));
+      mark(ctx);
+    }
+  };
+
+  // 9) Escalón: las letras suben una por una desde una máscara; un solo pulso de halo al final
+  V[9] = t => {
+    bg(ctx);
+    const pink = isPink();
+    if (pink) {
+      const hw = (PW / 2 + 10) * easeOutExpo(clamp((t - 0.15) / 0.35));
+      if (hw > 0) { ctx.save(); ctx.beginPath(); ctx.rect(W / 2 - hw, 0, 2 * hw, H); ctx.clip(); pill(ctx); ctx.restore(); }
+    }
+    const t0 = pink ? 0.42 : 0.25;
+    drawHalo(markShape, 0.5 * pulse(t, t0 + 4 * 0.08 + 0.35, 0.1, 0.35));
+    letters.forEach((L, i) => {
+      const u = clamp((t - (t0 + i * 0.08)) / 0.45);
+      if (u <= 0) return;
+      const dy = (1 - easeOutExpo(u)) * LOGO.h * S * 1.1;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, LY - 6, W, LOGO.h * S + 12); ctx.clip();
+      ctx.translate(0, dy); letterSet(ctx, [i]); ctx.restore();
+    });
+  };
+
+  // 10) Respiro: el logotipo aparece de corte y su halo respira una sola vez
+  V[10] = t => {
+    bg(ctx);
+    const t0 = 0.35;
+    if (t < t0 - 0.5 / FPS) return;
+    const u = clamp((t - t0) / 1.4);
+    drawHalo(markShape, 0.75 * Math.pow(Math.sin(Math.PI * u), 1.5), [30, 110]);
+    withScale(ctx, 1 + 0.035 * (1 - easeOutCubic(clamp((t - t0) / 0.7))), () => mark(ctx));
+  };
+
+  // 11) Encuadre: cuatro esquinas finas de luz enmarcan el logotipo y se retiran
+  V[11] = t => {
+    bg(ctx);
+    const b = box(), pad = 110, arm = 150;
+    const x0 = b.x - pad, x1 = b.x + b.w + pad, y0 = b.y - pad, y1 = b.y + b.h + pad;
+    const a = easeOutCubic(clamp((t - 0.15) / 0.4)) * (1 - easeInOutCubic(clamp((t - 0.95) / 0.35)));
+    const I = clamp((t - 0.15) / 0.05) * (1 - clamp((t - 1.15) / 0.2));
+    if (a > 0.01) neonStroke((c, w) => {
+      c.lineWidth = w; c.lineCap = 'square';
+      const L = arm * a;
+      c.beginPath();
+      c.moveTo(x0, y0 + L); c.lineTo(x0, y0); c.lineTo(x0 + L, y0);
+      c.moveTo(x1 - L, y0); c.lineTo(x1, y0); c.lineTo(x1, y0 + L);
+      c.moveTo(x1, y1 - L); c.lineTo(x1, y1); c.lineTo(x1 - L, y1);
+      c.moveTo(x0 + L, y1); c.lineTo(x0, y1); c.lineTo(x0, y1 - L);
+      c.stroke();
+    }, 6, I);
+    if (t >= 0.5 - 0.5 / FPS) mark(ctx);
+  };
+
+  // 12) Cierre: las letras llegan desde un espaciado más abierto y se juntan en su lugar exacto
+  V[12] = t => {
+    bg(ctx);
+    const t0 = 0.2;
+    if (t < t0 - 0.5 / FPS) return;
+    const e = easeOutExpo(clamp((t - t0) / 0.8));
+    const spread = 130 * (1 - e);
+    if (isPink()) {
+      const ex = 2 * spread;
+      ctx.save(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(PX - ex, PY, PW + 2 * ex, PH, PH / 2); ctx.fill(); ctx.restore();
+    }
+    drawHalo(markShape, 0.45 * pulse(t, t0 + 0.55, 0.1, 0.3));
+    letters.forEach((L, i) => {
+      ctx.save(); ctx.translate((i - 2) * spread, 0); letterSet(ctx, [i]); ctx.restore();
+    });
+  };
+
   window.init = (logo, c) => {
     LOGO = logo; cfg = c; layout();
     const p = mk(1080, 1920), g = p.getContext('2d'), id = g.createImageData(1080, 1920), r = rng(7);

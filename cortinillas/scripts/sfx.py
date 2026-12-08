@@ -89,6 +89,31 @@ def build(variant, bg):
                 place(b, hp(noise(0.05), 2500) * np.exp(-tk / 0.004) * 0.25, k / 30)
         place(b, reverb(thump(0.55, 130, 60, 0.3), decay=0.7, wet=0.25), d)
         place(b, pan(hum(1.4, 0.05), 0), d)
+    elif variant == 7:  # línea que se traza y logotipo que sube
+        place(b, pan(whoosh(0.45, 600, 3200, 1.3, 0.08, 0.22), 0), 0.2)
+        place(b, reverb(thump(0.5, 140, 62, 0.25), decay=0.6, wet=0.25), 0.62)
+    elif variant == 8:  # punto que se abre y se vuelve logotipo
+        place(b, pan(swell(0.57) * 0.6, 0), 0.15)
+        place(b, reverb(thump(0.6, 130, 56, 0.3), decay=0.7, wet=0.28), 0.72)
+    elif variant == 9:  # letras que suben en escalón
+        t0 = 0.42 if pink else 0.25
+        if pink:
+            place(b, pan(swish(0.22, 0.18), 0), 0.12)
+        for k in range(5):
+            tk = t_axis(0.12)
+            tick = bp(noise(0.12), 1500, 5000) * np.exp(-tk / 0.015) * 0.2
+            place(b, pan(tick, -0.5 + 0.25 * k), t0 + k * 0.08)
+        place(b, reverb(thump(0.4, 140, 64, 0.25), decay=0.6, wet=0.25), t0 + 0.7)
+    elif variant == 10:  # aparición de corte y respiro
+        place(b, reverb(thump(0.55, 120, 52, 0.4), decay=1.0, wet=0.32), 0.35)
+        place(b, pan(hum(1.4, 0.035), 0), 0.4)
+    elif variant == 11:  # esquinas que encuadran
+        for k, tk in enumerate([0.15, 0.2]):
+            place(b, pan(swish(0.18, 0.15), -0.4 + 0.8 * k), tk)
+        place(b, reverb(thump(0.5, 135, 60, 0.28), decay=0.6, wet=0.25), 0.5)
+    elif variant == 12:  # letras que se juntan
+        place(b, pan(whoosh(0.3, 300, 2500, 1.5, 0.15, 0.3), 0), 0.2)
+        place(b, reverb(thump(0.5, 130, 58, 0.3), decay=0.7, wet=0.28), 0.75)
     # cola suave al final
     fade = int(0.35 * SR)
     b[-fade:] *= (np.linspace(1, 0, fade) ** 2)[:, None]
@@ -97,7 +122,9 @@ def build(variant, bg):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    for v in range(1, 7):
+    import os
+    v0, v1 = map(int, os.environ.get('VARIANTS', '1-12').split('-'))
+    for v in range(v0, v1 + 1):
         for bg in ("blanco", "rosa"):
             x = build(v, bg)
             raw = OUT / f"{v}-{bg}.raw.wav"
