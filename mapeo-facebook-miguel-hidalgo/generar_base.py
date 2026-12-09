@@ -47,13 +47,10 @@ GENERALES = [
     "Miguel Hidalgo seguridad vecinal", "Miguel Hidalgo servicios oficios",
 ]
 
-ORDEN_CATEGORIA = {"Vecinal": 0, "Comercio / servicios": 1, "Cultural": 2, "Institucional": 3}
 ORDEN_ALCANCE = {"General alcaldía": 0, "Varias colonias": 1, "Colonia": 2}
 
 AZUL = PatternFill("solid", fgColor="1F4E78")
-VERDE = PatternFill("solid", fgColor="E2EFDA")
 AMARILLO = PatternFill("solid", fgColor="FFF2CC")
-GRIS = PatternFill("solid", fgColor="EDEDED")
 BLANCO = Font(color="FFFFFF", bold=True)
 LINK = Font(color="0563C1", underline="single")
 
@@ -86,15 +83,13 @@ def poner_link(celda, url, texto=None):
 
 def main():
     registros = list(csv.DictReader(ENTRADA.open(encoding="utf-8")))
-    registros.sort(key=lambda r: (ORDEN_CATEGORIA.get(r["categoria"], 9),
-                                  ORDEN_ALCANCE.get(r["alcance"], 9),
+    registros.sort(key=lambda r: (ORDEN_ALCANCE.get(r["alcance"], 9),
                                   r["colonia"].lower(), r["nombre"].lower()))
-    for i, r in enumerate(registros, 1):
-        r["id"] = f"MH-{i:03d}"
-        r["prioridad"] = "Alta (vecinal)" if r["categoria"] == "Vecinal" else "Media"
+    for r in registros:
+        if r["enlace"] == "NO LOCALIZADO":
+            r["enlace"] = "No localizado"
 
-    campos = ["id", "nombre", "tipo", "categoria", "prioridad", "alcance", "colonia",
-              "miembros_seguidores", "privacidad", "enlace", "verificacion", "notas"]
+    campos = ["nombre", "alcance", "colonia", "enlace"]
     with SALIDA_CSV.open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=campos)
         w.writeheader()
@@ -105,21 +100,12 @@ def main():
     # Hoja 1: base
     ws = wb.active
     ws.title = "Base de grupos"
-    encabezado(ws, ["ID", "Nombre del grupo / página", "Tipo", "Categoría", "Prioridad",
-                    "Alcance", "Colonia", "Miembros / seguidores", "Público / cerrado",
-                    "Enlace", "Verificación", "Notas"],
-               [9, 42, 20, 18, 14, 16, 28, 18, 18, 50, 22, 60])
+    encabezado(ws, ["Nombre del grupo / página", "Alcance", "Colonia", "Enlace"], [46, 18, 32, 70])
     for r in registros:
         ws.append([r[k] for k in campos])
         fila = ws.max_row
-        poner_link(ws.cell(row=fila, column=10), r["enlace"])
-        relleno = VERDE if r["categoria"] == "Vecinal" else (GRIS if r["categoria"] == "Institucional" else None)
-        if r["enlace"] == "NO LOCALIZADO":
-            relleno = AMARILLO
-        if relleno:
-            for col in range(1, 10):
-                ws.cell(row=fila, column=col).fill = relleno
-        for col in (2, 7, 12):
+        poner_link(ws.cell(row=fila, column=4), r["enlace"])
+        for col in (1, 3):
             ws.cell(row=fila, column=col).alignment = Alignment(wrap_text=True, vertical="top")
 
     # Hoja 2: búsqueda por colonia (para completar el mapeo dentro de Facebook)
@@ -131,8 +117,8 @@ def main():
     ws2 = wb.create_sheet("Búsqueda por colonia")
     encabezado(ws2, ["Colonia", "Registros ya en la base", "Buscar grupos: vecinos",
                      "Buscar grupos: compra-venta", "Buscar páginas: colonia",
-                     "Grupos encontrados (llenar)", "Miembros (llenar)", "Público / privado (llenar)"],
-               [32, 14, 34, 34, 34, 40, 16, 20])
+                     "Grupos encontrados (llenar)"],
+               [32, 14, 34, 34, 34, 40])
     for col in COLONIAS:
         base = re.sub(r" [IV]+ Sección$", "", col)
         n = con_registro[col.lower()] + (con_registro[base.lower()] if base != col else 0)
@@ -157,8 +143,7 @@ def main():
     ws3.append(["Resumen del mapeo", ""])
     ws3["A1"].font = Font(bold=True, size=14)
     ws3.append(["Registros totales", len(registros)])
-    for titulo, campo in (("Por categoría", "categoria"), ("Por tipo", "tipo"),
-                          ("Por alcance", "alcance"), ("Por verificación", "verificacion")):
+    for titulo, campo in (("Por alcance", "alcance"),):
         ws3.append([])
         ws3.append([titulo])
         ws3.cell(row=ws3.max_row, column=1).font = Font(bold=True)
@@ -175,11 +160,8 @@ def main():
         "Notas de método:",
         "- Facebook no permite ver grupos sin sesión y su búsqueda interna no está indexada en buscadores;",
         "  por eso casi todo lo localizado son PÁGINAS (siempre públicas) y no GRUPOS.",
-        "- 'Miembros / seguidores' solo aparece cuando el buscador lo mostró; N/D = no disponible.",
-        "- 'Confirmado por buscador' = el resultado describía la colonia de Miguel Hidalgo.",
-        "  'Por verificar' = coincide el nombre pero hay que abrirlo para confirmar.",
         "- La hoja 'Búsqueda por colonia' trae ligas directas a la búsqueda de grupos de Facebook",
-        "  (requiere sesión iniciada) para completar miembros y privacidad a mano.",
+        "  (requiere sesión iniciada) para completar el mapeo a mano.",
     ):
         ws3.append([linea])
 
