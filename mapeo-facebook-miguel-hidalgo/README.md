@@ -5,4 +5,4 @@
 - `datos_grupos.csv`: los registros fuente. Agrega aquí los grupos nuevos y vuelve a generar la base.
 - `generar_base.py`: genera el Excel y el CSV (`python3 generar_base.py`).
 
-La base tiene cuatro columnas: nombre, alcance, colonia y enlace.
+La base tiene cinco columnas: nombre, grupo o página, alcance, colonia y enlace.

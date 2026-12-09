@@ -88,8 +88,9 @@ def main():
     for r in registros:
         if r["enlace"] == "NO LOCALIZADO":
             r["enlace"] = "No localizado"
+        r["grupo_o_pagina"] = "Grupo" if r["tipo"] == "Grupo" else "Página"
 
-    campos = ["nombre", "alcance", "colonia", "enlace"]
+    campos = ["nombre", "grupo_o_pagina", "alcance", "colonia", "enlace"]
     with SALIDA_CSV.open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=campos)
         w.writeheader()
@@ -100,12 +101,12 @@ def main():
     # Hoja 1: base
     ws = wb.active
     ws.title = "Base de grupos"
-    encabezado(ws, ["Nombre del grupo / página", "Alcance", "Colonia", "Enlace"], [46, 18, 32, 70])
+    encabezado(ws, ["Nombre del grupo / página", "Grupo o página", "Alcance", "Colonia", "Enlace"], [46, 15, 18, 32, 70])
     for r in registros:
         ws.append([r[k] for k in campos])
         fila = ws.max_row
-        poner_link(ws.cell(row=fila, column=4), r["enlace"])
-        for col in (1, 3):
+        poner_link(ws.cell(row=fila, column=5), r["enlace"])
+        for col in (1, 4):
             ws.cell(row=fila, column=col).alignment = Alignment(wrap_text=True, vertical="top")
 
     # Hoja 2: búsqueda por colonia (para completar el mapeo dentro de Facebook)
@@ -143,7 +144,7 @@ def main():
     ws3.append(["Resumen del mapeo", ""])
     ws3["A1"].font = Font(bold=True, size=14)
     ws3.append(["Registros totales", len(registros)])
-    for titulo, campo in (("Por alcance", "alcance"),):
+    for titulo, campo in (("Grupos o páginas", "grupo_o_pagina"), ("Por alcance", "alcance")):
         ws3.append([])
         ws3.append([titulo])
         ws3.cell(row=ws3.max_row, column=1).font = Font(bold=True)
